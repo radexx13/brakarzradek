@@ -1,4 +1,4 @@
-const C = 'brakarz-v7';
+const C = 'brakarz-v9';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
@@ -14,18 +14,22 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Odpowiedź z pamięci podręcznej od razu, a w tle pobranie nowszej wersji (widoczna przy następnym uruchomieniu).
+// Własne pliki: najpierw sieć (nowa wersja od razu po otwarciu), a bez zasięgu lub przy wolnym łączu (3 s) pamięć podręczna.
+// Czcionki: pamięć podręczna, odświeżana w tle.
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
-  if (!(url.origin === location.origin || FONT_HOSTS.includes(url.hostname))) return;
-  e.respondWith(
-    caches.open(C).then(cache => cache.match(e.request).then(hit => {
-      const net = fetch(e.request).then(res => {
-        if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone());
-        return res;
-      }).catch(() => hit || cache.match('index.html'));
-      return hit || net;
-    }))
-  );
+  const own = url.origin === location.origin;
+  if (!(own || FONT_HOSTS.includes(url.hostname))) return;
+  e.respondWith(caches.open(C).then(async cache => {
+    const hit = await cache.match(e.request, { ignoreSearch: true });
+    const net = fetch(e.request, own ? { cache: 'no-cache' } : undefined).then(res => {
+      if (res.ok || res.type === 'opaque') cache.put(e.request, res.clone());
+      return res;
+    });
+    if (!own) { net.catch(() => {}); return hit || net; }
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000));
+    try { return await Promise.race([net, timeout]); }
+    catch (err) { net.catch(() => {}); return hit || cache.match('index.html') || net; }
+  }));
 });

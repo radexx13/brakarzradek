@@ -107,8 +107,9 @@ fieldset.species{border:0;margin:0 0 4px;padding:0}
 .barrow{display:flex;align-items:center;gap:10px;padding-top:8px}
 .addr{flex:1 1 auto;min-width:0;font:700 22px/1.05 var(--font-display);overflow-wrap:anywhere}
 .addr small{display:block;font:500 13px var(--font-body);color:var(--muted);margin-top:2px}
-.tabs{display:flex;gap:8px;margin-top:8px}
-.tab{flex:1 1 0;min-width:0;height:54px;border:2px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:manipulation}
+.tabs{display:flex;gap:8px;margin-top:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:1 0 76px;padding:0 10px;white-space:nowrap;height:54px;border:2px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:manipulation}
 .tab b{font:700 24px/1 var(--font-display)}
 .tab small{font-size:12px;color:var(--muted)}
 .tab.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
@@ -319,15 +320,27 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)
 
 /* formularz danych (start i ustawienia) */
 const OPT='<option value="__none">Brak</option>'+SPECIES.map(s=>`<option value="${s[0]}">${s[0]} · ${s[1]}</option>`).join('')+'<option value="__x">Inny gatunek…</option>';
-function fieldsHTML(p,withF){
+const MAXSP=12, formN={};
+function nPos(st){return Math.max(3,...st.slots.map((s,i)=>(s.pos!==undefined?s.pos:i)+1))}
+function rowsHTML(p,from,to,withF){
   let sp='';
-  for(let i=0;i<3;i++){
+  for(let i=from;i<to;i++){
     sp+=`<div class="spg"><div class="sp"><span class="chip" aria-hidden="true">${i+1}</span><select id="${p}sp${i}" aria-label="Gatunek ${i+1}">${OPT}</select><input id="${p}x${i}" class="custom" maxlength="6" placeholder="kod" hidden aria-label="Kod gatunku ${i+1}"></div><div class="sp sub"><label class="mini"><span>H [m]</span><input id="${p}hh${i}" inputmode="decimal" placeholder="np. 24" aria-label="Wysokość gatunku ${i+1}"></label>${withF?`<label class="mini"><span>f</span><input id="${p}f${i}" inputmode="decimal" aria-label="Współczynnik kształtu, gatunek ${i+1}"></label>`:''}</div></div>`;
   }
+  return sp;
+}
+function fieldsHTML(p,withF){
+  formN[p]=3; formN[p+'f']=!!withF;
   return `<label class="fld"><span>Adres wydzielenia</span><input id="${p}addr" autocomplete="off" autocapitalize="off" placeholder="np. 04-21-1-123-b-00"></label>
-  <fieldset class="species"><legend>Gatunki i ich wysokości na powierzchni</legend>${sp}</fieldset>
+  <fieldset class="species"><legend>Gatunki i ich wysokości na powierzchni</legend><div id="${p}spl">${rowsHTML(p,0,3,withF)}</div></fieldset>
   <p class="err" id="${p}err" role="alert"></p>`;
 }
+function addRow(p){
+  const i=formN[p]; if(i>=MAXSP)return;
+  $(p+'spl').insertAdjacentHTML('beforeend',rowsHTML(p,i,i+1,formN[p+'f'])); formN[p]=i+1; syncSlot(p,i);
+}
+function growForm(p){while(formN[p]<MAXSP&&$(p+'sp'+(formN[p]-1)).value!=='__none')addRow(p)}
+function setRows(p,n){n=Math.min(MAXSP,Math.max(3,n));$(p+'spl').innerHTML=rowsHTML(p,0,n,formN[p+'f']);formN[p]=n}
 function syncSlot(p,i){
   const v=$(p+'sp'+i).value, none=v==='__none';
   $(p+'x'+i).hidden=v!=='__x';
@@ -344,14 +357,17 @@ function bindForm(p){
     const v=dashFix(ad.value,ad.selectionStart===ad.value.length);
     if(v!==ad.value)ad.value=v;
   });
-  for(let i=0;i<3;i++){
-    $(p+'sp'+i).addEventListener('change',()=>{syncSlot(p,i);const x=$(p+'x'+i);if(!x.hidden)x.focus()});
-  }
+  $(p+'spl').addEventListener('change',e=>{
+    const m=/^.*sp(\d+)$/.exec(e.target.id||''); if(!m||e.target.tagName!=='SELECT')return;
+    const i=+m[1]; syncSlot(p,i); const x=$(p+'x'+i); if(!x.hidden)x.focus();
+    growForm(p);
+  });
 }
 function fillForm(p,v){
   $(p+'addr').value=v.address||'';
   /* wysokości wpisuje się przy gatunkach */
-  for(let i=0;i<3;i++){
+  setRows(p,v.codes.length);
+  for(let i=0;i<formN[p];i++){
     const known=SPECIES.some(s=>s[0]===v.codes[i]);
     const none=!v.codes[i];
     $(p+'sp'+i).value=none?'__none':(known?v.codes[i]:'__x');
@@ -360,13 +376,14 @@ function fillForm(p,v){
     const f=$(p+'f'+i); if(f)f.value=String(v.factors[i]).replace('.',',');
     syncSlot(p,i);
   }
+  growForm(p);
 }
 function readForm(p,needAddr){
   const address=$(p+'addr').value.trim();
   /* wysokość tylko przy gatunkach */
   if(needAddr&&!address)return {err:'Wpisz adres wydzielenia.'};
   const codes=[],factors=[],heights=[];
-  for(let i=0;i<3;i++){
+  for(let i=0;i<formN[p];i++){
     let c=$(p+'sp'+i).value;
     if(c==='__none'){codes.push(null);heights.push(null);factors.push(0.45);continue}
     if(c==='__x')c=$(p+'x'+i).value.trim();
@@ -417,7 +434,7 @@ function refreshStart(){
   $('savedCard').hidden=rest.length===0;
   $('savedList').innerHTML=rest.map(jobItem).join('');
   const last=jobs[0];
-  fillForm('n-',{address:'',height:'',codes:last?[0,1,2].map(i=>{const s=slotAtPos(last,i);return s?s.code:null}):['So','Św','Md'],factors:[.45,.45,.45],heights:[null,null,null]});
+  fillForm('n-',{address:'',height:'',codes:last?Array.from({length:nPos(last)},(_,i)=>i).map(i=>{const s=slotAtPos(last,i);return s?s.code:null}):['So','Św','Md'],factors:[.45,.45,.45],heights:[null,null,null]});
   $('n-err').textContent='';
 }
 function openJob(id){
@@ -459,7 +476,11 @@ function renderCount(){
 }
 function tabLabel(s){return (s.height>0?'H '+hm(s.height)+' · ':'')+slotTotals(state,s).n+' szt.'}
 function renderTabs(){
-  $('c-tabs').innerHTML=state.slots.map((s,i)=>`<button type="button" role="tab" aria-selected="${i===active}" class="tab${i===active?' on':''}" data-i="${i}"><b>${esc(s.code)}</b><small id="tb${i}">${tabLabel(s)}</small></button>`).join('');
+  const tb=$('c-tabs'), sl=tb.scrollLeft;
+  tb.innerHTML=state.slots.map((s,i)=>`<button type="button" role="tab" aria-selected="${i===active}" class="tab${i===active?' on':''}" data-i="${i}"><b>${esc(s.code)}</b><small id="tb${i}">${tabLabel(s)}</small></button>`).join('');
+  tb.scrollLeft=sl;
+  const el=tb.children[active];
+  if(el){if(el.offsetLeft<tb.scrollLeft)tb.scrollLeft=el.offsetLeft-8;else if(el.offsetLeft+el.offsetWidth>tb.scrollLeft+tb.clientWidth)tb.scrollLeft=el.offsetLeft+el.offsetWidth-tb.clientWidth+8}
 }
 function goPage(i){
   active=i; clearArm(); renderTabs(); refreshSummary();
@@ -544,16 +565,17 @@ $('t-back').addEventListener('click',()=>go('liczenie'));
 /* ustawienia */
 $('c-set').addEventListener('click',()=>{
   sheetOpen(`<h2>Dane wydzielenia</h2>${fieldsHTML('s-',false)}<p class="hint">Masa 1 szt. jest na razie liczona wzorem przybliżonym z pierśnicy i wysokości gatunku. Dokładniejsze wartości możesz wpisać w tabeli.</p><div class="actions"><button class="cta" id="s-ok" type="button">Gotowe</button><button class="btn" id="s-cancel" type="button">Anuluj</button></div>`);
-  fillForm('s-',{address:state.address,height:state.height,codes:[0,1,2].map(i=>{const s=slotAtPos(state,i);return s?s.code:null}),factors:[0,1,2].map(i=>{const s=slotAtPos(state,i);return s?s.factor:0.45}),heights:[0,1,2].map(i=>{const s=slotAtPos(state,i);return s?(s.height>0?s.height:state.height):null})});
+  const NP=Array.from({length:nPos(state)},(_,i)=>i);
+  fillForm('s-',{address:state.address,height:state.height,codes:NP.map(i=>{const s=slotAtPos(state,i);return s?s.code:null}),factors:NP.map(i=>{const s=slotAtPos(state,i);return s?s.factor:0.45}),heights:NP.map(i=>{const s=slotAtPos(state,i);return s?(s.height>0?s.height:state.height):null})});
   bindForm('s-');
   $('s-cancel').addEventListener('click',sheetClose);
   $('s-ok').addEventListener('click',()=>{
     const r=readForm('s-',false);
     if(r.err){$('s-err').textContent=r.err;return}
-    for(let i=0;i<3;i++){const s=slotAtPos(state,i);if(s&&!r.codes[i]&&slotTotals(state,s).n>0){$('s-err').textContent='Gatunek '+s.code+' ma policzone drzewa, więc nie można ustawić go na „Brak”. Zmień go na inny gatunek.';return}}
+    for(let i=0;i<formN['s-'];i++){const s=slotAtPos(state,i);if(s&&!r.codes[i]&&slotTotals(state,s).n>0){$('s-err').textContent='Gatunek '+s.code+' ma policzone drzewa, więc nie można ustawić go na „Brak”. Zmień go na inny gatunek.';return}}
     state.address=r.address; state.height=null;
     const ns=[];
-    for(let i=0;i<3;i++){
+    for(let i=0;i<formN['s-'];i++){
       if(!r.codes[i])continue;
       let s=slotAtPos(state,i);
       if(s){s.code=r.codes[i];s.factor=r.factors[i];s.height=r.heights[i];s.pos=i}
@@ -775,30 +797,18 @@ function saveBlob(blob,name){
 }
 
 /* eksport i e-mail */
-const LS_MAIL='brakarz.mail.v1', LS_SCRIPT='brakarz.script.v1';
-function loadCfg(){try{return JSON.parse(lsGet(LS_SCRIPT)||'{}')||{}}catch(e){return{}}}
-function toB64(buf){const b=new Uint8Array(buf);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s)}
-function mailText(){
-  const t=jobTotals(state);
-  return 'Szacunek brakarski\nWydzielenie: '+(state.address||'-')+'\n'+state.slots.map(s=>{const x=slotTotals(state,s);return s.code+': '+x.n+' szt., '+fm(x.v)+' m³'}).join('\n')+'\nRazem: '+t.n+' szt., '+fm(t.v)+' m³\nAutor aplikacji: Radosław Tkaczyk';
-}
-const okMail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 $('t-export').addEventListener('click',()=>{
   persist(true);
   const csv=buildCSV(state);
-  sheetOpen(`<h2>Eksport</h2><p class="hint">Excel (.xlsx) ma liczby w komórkach, więc da się je od razu sumować. CSV ma średnik jako separator i przecinek dziesiętny. „Udostępnij plik” otwiera menu udostępniania telefonu z dołączonym plikiem, a adres z pola kopiuje do schowka. Sama aplikacja nie wysyła poczty.</p>
-  <label class="fld" style="margin-top:12px"><span>E-mail odbiorcy</span><input id="x-mail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="np. nazwa@adres.pl"></label>
-  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button><button class="btn" id="x-auto" type="button">Wyślij na e-mail</button><button class="btn" id="x-send" type="button">Udostępnij plik</button></div>
-  <details id="x-cfg"><summary>Ustawienia wysyłki e-mail</summary><label class="fld"><span>Adres skryptu (kończy się na /exec)</span><input id="x-url" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label class="fld"><span>Hasło skryptu</span><input id="x-tok" type="password" autocomplete="off"></label><p class="hint">Jednorazowa konfiguracja skryptu jest opisana w pliku README.txt z paczki.</p></details>
+  sheetOpen(`<h2>Eksport</h2><p class="hint">Excel (.xlsx) ma liczby w komórkach, więc da się je od razu sumować. CSV ma średnik jako separator i przecinek dziesiętny.</p>
+  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button></div>
   <div class="actions"><button class="btn" id="x-dl" type="button">Pobierz CSV</button><button class="btn" id="x-cp" type="button">Kopiuj CSV</button></div>
   <details><summary>Tekst CSV</summary><textarea id="x-ta" readonly rows="8" aria-label="Zawartość CSV"></textarea></details>
   <button class="btn" id="x-close" type="button" style="width:100%">Zamknij</button>`);
-  $('x-ta').value=csv; $('x-mail').value=lsGet(LS_MAIL)||'';
-  const cfg=loadCfg(); $('x-url').value=cfg.url||''; $('x-tok').value=cfg.token||'';
-  ['x-url','x-tok'].forEach(id=>$(id).addEventListener('change',()=>lsSet(LS_SCRIPT,JSON.stringify({url:$('x-url').value.trim(),token:$('x-tok').value}))));
+  $('x-ta').value=csv;
   $('x-close').addEventListener('click',sheetClose);
   $('x-xl').addEventListener('click',()=>{
-    try{saveBlob(xlsxBlob(xlsxRows(state),xlsxWidths()),fileName('xlsx')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Udostępnij plik”.')}
+    try{saveBlob(xlsxBlob(xlsxRows(state),xlsxWidths()),fileName('xlsx')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Kopiuj CSV”.')}
     catch(err){toast('Nie udało się przygotować pliku Excel')}
   });
   $('x-dl').addEventListener('click',()=>{
@@ -809,38 +819,6 @@ $('t-export').addEventListener('click',()=>{
     const ta=$('x-ta');
     const fallback=()=>{ta.focus();ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}toast(ok?'Skopiowano CSV':'Zaznacz tekst i skopiuj ręcznie')};
     try{navigator.clipboard.writeText(csv).then(()=>toast('Skopiowano CSV'),fallback)}catch(err){fallback()}
-  });
-  $('x-send').addEventListener('click',async()=>{
-    const to=$('x-mail').value.trim();
-    if(to&&!okMail(to)){toast('Sprawdź adres e-mail');return}
-    if(to)lsSet(LS_MAIL,to);
-    const t=jobTotals(state), subject='Brakarz+ '+(state.address||'szacunek');
-    const text='Szacunek brakarski\nWydzielenie: '+(state.address||'-')+'\n'+state.slots.map(s=>{const x=slotTotals(state,s);return s.code+': '+x.n+' szt., '+fm(x.v)+' m³'}).join('\n')+'\nRazem: '+t.n+' szt., '+fm(t.v)+' m³\nAutor aplikacji: Radosław Tkaczyk';
-    const files=[
-      new File([xlsxBlob(xlsxRows(state),xlsxWidths())],fileName('xlsx'),{type:XLSX_MIME}),
-      new File(['\ufeff'+csv],fileName('csv'),{type:'text/csv'})
-    ];
-    const ok=files.find(f=>{try{return !!(navigator.canShare&&navigator.canShare({files:[f]}))}catch(e){return false}});
-    if(!ok){toast('Ta przeglądarka nie obsługuje udostępniania plików. Pobierz plik i wyślij go ręcznie.');return}
-    if(to&&navigator.clipboard)navigator.clipboard.writeText(to).catch(()=>{});
-    toast(to?'Adres skopiowany. W programie pocztowym wklej go w polu „Do”.':'Wybierz program pocztowy.');
-    try{await navigator.share({files:[ok],title:subject,text})}
-    catch(err){if(!err||err.name!=='AbortError')toast('Nie udało się otworzyć udostępniania')}
-  });
-  $('x-auto').addEventListener('click',async()=>{
-    const to=$('x-mail').value.trim(), url=$('x-url').value.trim(), token=$('x-tok').value;
-    if(!okMail(to)){toast('Wpisz poprawny adres e-mail odbiorcy');$('x-mail').focus();return}
-    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)||!token){$('x-cfg').open=true;toast('Najpierw uzupełnij ustawienia wysyłki');return}
-    if(navigator.onLine===false){toast('Brak internetu. Spróbuj, gdy będzie zasięg.');return}
-    lsSet(LS_MAIL,to); lsSet(LS_SCRIPT,JSON.stringify({url,token}));
-    const btn=$('x-auto'); btn.disabled=true; btn.textContent='Wysyłanie…';
-    try{
-      const buf=await xlsxBlob(xlsxRows(state),xlsxWidths()).arrayBuffer();
-      const res=await fetch(url,{method:'POST',body:JSON.stringify({token,to,subject:'Brakarz+ '+(state.address||'szacunek'),body:mailText(),files:[{name:fileName('xlsx'),mime:XLSX_MIME,base64:toB64(buf)}]})});
-      const r=await res.json();
-      toast(r.ok?'Wysłano na '+to:(r.error==='token'?'Złe hasło skryptu':r.error==='adres'?'Skrypt odrzucił adres e-mail':'Skrypt zgłosił błąd: '+r.error));
-    }catch(err){toast('Nie można potwierdzić wysłania. Sprawdź skrzynkę, zanim spróbujesz ponownie.')}
-    btn.disabled=false; btn.textContent='Wyślij na e-mail';
   });
 });
 
