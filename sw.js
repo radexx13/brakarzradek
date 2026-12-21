@@ -1,4 +1,4 @@
-const C = 'brakarz-v5';
+const C = 'brakarz-v7';
 const ASSETS = ['./', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 

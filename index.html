@@ -660,21 +660,52 @@ function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRCT[(c^b[i])&25
 function colName(n){let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
 function xmlEsc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
 function sheetXML(rows,widths){
-  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>';
+  const mg=rows.merges||[], hs=rows.heights||{}, fr=rows.freeze;
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">'
+   +(fr?`<pane xSplit="${fr[0]}" ySplit="${fr[1]}" topLeftCell="${colName(fr[0])}${fr[1]+1}" activePane="bottomRight" state="frozen"/>`:'')
+   +'</sheetView></sheetViews><cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>';
   rows.forEach((r,ri)=>{
-    x+=`<row r="${ri+1}">`;
+    x+=`<row r="${ri+1}"${hs[ri]?` ht="${hs[ri]}" customHeight="1"`:''}>`;
     r.forEach((c,ci)=>{
-      if(c===''||c===null||c===undefined)return;
+      if(c===null||c===undefined)return;
       let v=c,s=0; if(typeof c==='object'){v=c.v;s=c.s||0}
-      if(v===''||v===null||v===undefined)return;
       const ref=colName(ci)+(ri+1);
+      if(v===''||v===null||v===undefined){if(s)x+=`<c r="${ref}" s="${s}"/>`;return}
       x+=typeof v==='number'?`<c r="${ref}" s="${s}"><v>${v}</v></c>`:`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
     });
     x+='</row>';
   });
-  return x+'</sheetData></worksheet>';
+  x+='</sheetData>';
+  if(mg.length)x+=`<mergeCells count="${mg.length}">`+mg.map(m=>`<mergeCell ref="${m}"/>`).join('')+'</mergeCells>';
+  return x+'<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
 }
-const STYLES_XML='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.000"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/></cellXfs></styleSheet>';
+const STYLES_XML=(()=>{
+  const fonts=['<font><sz val="11"/><name val="Calibri"/></font>','<font><b/><sz val="11"/><color rgb="FF1F3A2C"/><name val="Calibri"/></font>','<font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>','<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>','<font><i/><sz val="9"/><color rgb="FF6B7770"/><name val="Calibri"/></font>'];
+  const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'].concat(['FF1F4A35','FFE3EEE7','FFF3F6F4','FF2F6B4F','FFC9DFD0'].map(c=>`<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`));
+  const side=t=>['left','right','top','bottom'].map(k=>`<${k} style="thin"><color rgb="FFB9C5BE"/></${k}>`).join('');
+  const borders=['<border><left/><right/><top/><bottom/><diagonal/></border>','<border>'+side()+'<diagonal/></border>'];
+  const al=(h,w)=>`<alignment horizontal="${h}" vertical="center"${w?' wrapText="1"':''}/>`;
+  // [numFmt,font,fill,border,align]
+  const X=[
+   [0,0,0,0,''],                    //0 domyślny
+   [0,2,2,0,al('left')],            //1 tytuł
+   [0,1,3,1,al('left')],            //2 etykieta
+   [0,0,0,1,al('left')],            //3 wartość tekstowa
+   [0,3,5,1,al('center',1)],        //4 nagłówek grupy
+   [0,1,3,1,al('center',1)],        //5 podnagłówek
+   [0,0,0,1,al('center')],          //6 liczba całkowita
+   [164,0,0,1,al('right')],         //7 0.000
+   [0,0,4,1,al('center')],          //8 całkowita, pasek
+   [164,0,4,1,al('right')],         //9 0.000, pasek
+   [0,3,2,1,al('center')],          //10 suma: tekst/liczba
+   [164,3,2,1,al('right')],         //11 suma 0.000
+   [0,4,0,0,al('left')],            //12 przypis
+   [0,1,6,1,al('center')],          //13 kolumna razem
+   [164,1,6,1,al('right')]          //14 kolumna razem 0.000
+  ];
+  const xf=a=>`<xf numFmtId="${a[0]}" fontId="${a[1]}" fillId="${a[2]}" borderId="${a[3]}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${a[0]?' applyNumberFormat="1"':''}${a[4]?' applyAlignment="1">'+a[4]+'</xf>':'/>'}`;
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.000"/></numFmts><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="'+borders.length+'">'+borders.join('')+'</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+X.length+'">'+X.map(xf).join('')+'</cellXfs></styleSheet>';
+})();
 function zipStore(files){
   const enc=new TextEncoder(), parts=[], cd=[]; let off=0;
   const u16=v=>[v&255,(v>>>8)&255], u32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
@@ -701,30 +732,40 @@ function xlsxBlob(rows,widths){
   ]);
 }
 /* /XLSX */
-function xlsxWidths(){return [16,16,20].concat(state.slots.flatMap(()=>[9,11,12])).concat([11,11])}
+function xlsxWidths(){return [11,11,12].concat(state.slots.flatMap(()=>[9,11,12])).concat([10,12])}
 function xlsxRows(st){
   const rd=v=>Math.round(v*1e5)/1e5;
-  const B=v=>({v,s:1}), N=v=>({v:rd(v),s:2}), NB=v=>({v:rd(v),s:3});
-  const R=[];
-  R.push([B('Brakarz+ – szacunek brakarski')]);
-  R.push(['Autor aplikacji','Radosław Tkaczyk']);
-  R.push(['Adres wydzielenia',st.address]);
-  st.slots.forEach(s=>R.push(['Wysokość gatunku '+s.code+' [m]',s.height>0?s.height:(st.height||'')]));
-  R.push(['Data zapisu',dateStr(st.updated)]);
-  R.push(['Masa 1 szt. jest wartością przybliżoną (wzór tymczasowy); wartości poprawione ręcznie nadpisują wzór']);
-  R.push([]);
-  const h1=['Pierśnica od [cm]','Pierśnica do [cm]','Pierśnica średnio [cm]'];
-  st.slots.forEach(s=>h1.push(s.code+' szt.',s.code+' m³/szt.',s.code+' suma m³'));
-  h1.push('Razem szt.','Razem m³'); R.push(h1.map(B));
+  const S=(v,s)=>({v,s}), nc=3+st.slots.length*3+2, last=colName(nc-1);
+  const R=[], M=[], H={};
+  const blank=()=>Array(nc).fill(null);
+  const info=(label,val)=>{const r=blank(),n=R.length+1;r[0]=S(label,2);r[1]=S('',2);r[2]=S(val,3);for(let i=3;i<nc;i++)r[i]=S('',3);M.push(`A${n}:B${n}`,`C${n}:${last}${n}`);R.push(r)};
+  let r=blank(); r[0]=S('Brakarz+ – szacunek brakarski',1); for(let i=1;i<nc;i++)r[i]=S('',1);
+  M.push(`A1:${last}1`); H[0]=30; R.push(r);
+  info('Adres wydzielenia',st.address||'');
+  info('Data zapisu',dateStr(st.updated));
+  info('Wysokości [m]',st.slots.map(s=>s.code+' '+(s.height>0?s.height:(st.height||'?'))).join('   ·   '));
+  R.push(blank());
+  // nagłówek grupowy
+  const g=blank(), n1=R.length+1;
+  g[0]=S('Pierśnica [cm]',4); g[1]=S('',4); g[2]=S('',4); M.push(`A${n1}:C${n1}`);
+  st.slots.forEach((s,i)=>{const c=3+i*3; g[c]=S(s.code,4); g[c+1]=S('',4); g[c+2]=S('',4); M.push(`${colName(c)}${n1}:${colName(c+2)}${n1}`)});
+  const cr=3+st.slots.length*3; g[cr]=S('Razem',4); g[cr+1]=S('',4); M.push(`${colName(cr)}${n1}:${colName(cr+1)}${n1}`);
+  H[R.length]=22; R.push(g);
+  const h=['od','do','średnio'];
+  st.slots.forEach(()=>h.push('szt.','m³ / szt.','suma m³')); h.push('szt.','m³');
+  H[R.length]=30; R.push(h.map(t=>S(t,5)));
+  const hdrRows=R.length;
   const f=st.slots.map(()=>({n:0,v:0})); let tn=0,tv=0;
-  CLASSES.forEach(([lo,hi,mid])=>{
-    const r=[lo,hi,mid]; let rn=0,rv=0;
-    st.slots.forEach((s,i)=>{const k=s.counts[mid]||0,pt=perTree(st,s,mid),v=classVol(st,s,mid);rn+=k;rv+=v;f[i].n+=k;f[i].v+=v;r.push(k||'',N(pt),k?N(v):'')});
-    r.push(rn||'',rn?N(rv):''); tn+=rn; tv+=rv; R.push(r);
+  CLASSES.forEach(([lo,hi,mid],ri)=>{
+    const z=ri%2, I=z?8:6, D=z?9:7, row=[S(lo,I),S(hi,I),S(mid,I)]; let rn=0,rv=0;
+    st.slots.forEach((s,i)=>{const k=s.counts[mid]||0,pt=perTree(st,s,mid),v=classVol(st,s,mid);rn+=k;rv+=v;f[i].n+=k;f[i].v+=v;row.push(S(k||'',I),S(rd(pt),D),S(k?rd(v):'',D))});
+    row.push(S(rn||'',13),S(rn?rd(rv):'',14)); tn+=rn; tv+=rv; R.push(row);
   });
-  const t=[B('Razem'),'','']; st.slots.forEach((s,i)=>t.push(B(f[i].n),'',NB(f[i].v))); t.push(B(tn),NB(tv)); R.push(t);
-  const sg=[]; st.slots.forEach(s=>(s.singles||[]).forEach(x=>{if(s.counts[x.mid])sg.push([s.code,x.mid,x.h,N(treeVol(s,x.mid,x.h))])}));
-  if(sg.length){R.push([]);R.push([B('Drzewa z własną wysokością (wliczone w tabelę powyżej)')]);R.push(['Gatunek','Pierśnica średnio [cm]','Wysokość [m]','Masa [m³]'].map(B));sg.forEach(a=>R.push(a))}
+  const t=[S('Razem',10),S('',10),S('',10)]; st.slots.forEach((s,i)=>t.push(S(f[i].n,10),S('',10),S(rd(f[i].v),11))); t.push(S(tn,10),S(rd(tv),11));
+  const nt=R.length+1; M.push(`A${nt}:C${nt}`); H[R.length]=22; R.push(t);
+  R.push(blank());
+  const nn=blank(); nn[0]=S('Masa 1 szt. jest wartością przybliżoną (wzór tymczasowy). Wartości poprawione ręcznie nadpisują wzór. Drzewa z własną wysokością są wliczone w sumy.',12); R.push(nn);
+  R.merges=M; R.heights=H; R.freeze=[3,hdrRows];
   return R;
 }
 function saveBlob(blob,name){
@@ -734,18 +775,27 @@ function saveBlob(blob,name){
 }
 
 /* eksport i e-mail */
-const LS_MAIL='brakarz.mail.v1';
+const LS_MAIL='brakarz.mail.v1', LS_SCRIPT='brakarz.script.v1';
+function loadCfg(){try{return JSON.parse(lsGet(LS_SCRIPT)||'{}')||{}}catch(e){return{}}}
+function toB64(buf){const b=new Uint8Array(buf);let s='';for(let i=0;i<b.length;i+=8192)s+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(s)}
+function mailText(){
+  const t=jobTotals(state);
+  return 'Szacunek brakarski\nWydzielenie: '+(state.address||'-')+'\n'+state.slots.map(s=>{const x=slotTotals(state,s);return s.code+': '+x.n+' szt., '+fm(x.v)+' m³'}).join('\n')+'\nRazem: '+t.n+' szt., '+fm(t.v)+' m³\nAutor aplikacji: Radosław Tkaczyk';
+}
 const okMail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 $('t-export').addEventListener('click',()=>{
   persist(true);
   const csv=buildCSV(state);
   sheetOpen(`<h2>Eksport</h2><p class="hint">Excel (.xlsx) ma liczby w komórkach, więc da się je od razu sumować. CSV ma średnik jako separator i przecinek dziesiętny. „Udostępnij plik” otwiera menu udostępniania telefonu z dołączonym plikiem, a adres z pola kopiuje do schowka. Sama aplikacja nie wysyła poczty.</p>
   <label class="fld" style="margin-top:12px"><span>E-mail odbiorcy</span><input id="x-mail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="np. nazwa@adres.pl"></label>
-  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button><button class="btn" id="x-send" type="button">Udostępnij plik</button></div>
+  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button><button class="btn" id="x-auto" type="button">Wyślij na e-mail</button><button class="btn" id="x-send" type="button">Udostępnij plik</button></div>
+  <details id="x-cfg"><summary>Ustawienia wysyłki e-mail</summary><label class="fld"><span>Adres skryptu (kończy się na /exec)</span><input id="x-url" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec"></label><label class="fld"><span>Hasło skryptu</span><input id="x-tok" type="password" autocomplete="off"></label><p class="hint">Jednorazowa konfiguracja skryptu jest opisana w pliku README.txt z paczki.</p></details>
   <div class="actions"><button class="btn" id="x-dl" type="button">Pobierz CSV</button><button class="btn" id="x-cp" type="button">Kopiuj CSV</button></div>
   <details><summary>Tekst CSV</summary><textarea id="x-ta" readonly rows="8" aria-label="Zawartość CSV"></textarea></details>
   <button class="btn" id="x-close" type="button" style="width:100%">Zamknij</button>`);
   $('x-ta').value=csv; $('x-mail').value=lsGet(LS_MAIL)||'';
+  const cfg=loadCfg(); $('x-url').value=cfg.url||''; $('x-tok').value=cfg.token||'';
+  ['x-url','x-tok'].forEach(id=>$(id).addEventListener('change',()=>lsSet(LS_SCRIPT,JSON.stringify({url:$('x-url').value.trim(),token:$('x-tok').value}))));
   $('x-close').addEventListener('click',sheetClose);
   $('x-xl').addEventListener('click',()=>{
     try{saveBlob(xlsxBlob(xlsxRows(state),xlsxWidths()),fileName('xlsx')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Udostępnij plik”.')}
@@ -776,6 +826,21 @@ $('t-export').addEventListener('click',()=>{
     toast(to?'Adres skopiowany. W programie pocztowym wklej go w polu „Do”.':'Wybierz program pocztowy.');
     try{await navigator.share({files:[ok],title:subject,text})}
     catch(err){if(!err||err.name!=='AbortError')toast('Nie udało się otworzyć udostępniania')}
+  });
+  $('x-auto').addEventListener('click',async()=>{
+    const to=$('x-mail').value.trim(), url=$('x-url').value.trim(), token=$('x-tok').value;
+    if(!okMail(to)){toast('Wpisz poprawny adres e-mail odbiorcy');$('x-mail').focus();return}
+    if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)||!token){$('x-cfg').open=true;toast('Najpierw uzupełnij ustawienia wysyłki');return}
+    if(navigator.onLine===false){toast('Brak internetu. Spróbuj, gdy będzie zasięg.');return}
+    lsSet(LS_MAIL,to); lsSet(LS_SCRIPT,JSON.stringify({url,token}));
+    const btn=$('x-auto'); btn.disabled=true; btn.textContent='Wysyłanie…';
+    try{
+      const buf=await xlsxBlob(xlsxRows(state),xlsxWidths()).arrayBuffer();
+      const res=await fetch(url,{method:'POST',body:JSON.stringify({token,to,subject:'Brakarz+ '+(state.address||'szacunek'),body:mailText(),files:[{name:fileName('xlsx'),mime:XLSX_MIME,base64:toB64(buf)}]})});
+      const r=await res.json();
+      toast(r.ok?'Wysłano na '+to:(r.error==='token'?'Złe hasło skryptu':r.error==='adres'?'Skrypt odrzucił adres e-mail':'Skrypt zgłosił błąd: '+r.error));
+    }catch(err){toast('Nie można potwierdzić wysłania. Sprawdź skrzynkę, zanim spróbujesz ponownie.')}
+    btn.disabled=false; btn.textContent='Wyślij na e-mail';
   });
 });
 
