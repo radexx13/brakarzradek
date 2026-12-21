@@ -63,7 +63,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .brand h1{font:700 60px/0.95 var(--font-display);letter-spacing:.01em;color:var(--primary)}
 .brand h1 span{color:var(--blaze)}
 .brand p{margin-top:6px;color:var(--muted);font-weight:500}
-.brand p.by{margin-top:2px;font-size:14px;font-weight:400}
+.foot{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:2;text-align:center;font-size:13px;color:#fff;opacity:.9;text-shadow:0 1px 3px rgba(0,0,0,.6)}
 .ruler{height:14px;margin-top:12px;max-width:300px;color:var(--primary);opacity:.75;
   background:
    repeating-linear-gradient(90deg,currentColor 0 1.5px,transparent 1.5px 40px) bottom/100% 14px no-repeat,
@@ -109,11 +109,12 @@ fieldset.species{border:0;margin:0 0 4px;padding:0}
 .addr small{display:block;font:500 13px var(--font-body);color:var(--muted);margin-top:2px}
 .tabs{display:flex;gap:8px;margin-top:8px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-x:contain;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .tabs::-webkit-scrollbar{display:none}
-.tab{flex:1 0 76px;padding:0 10px;white-space:nowrap;height:54px;border:2px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:manipulation}
+.tab{--sc:var(--primary);--st:var(--on-primary);flex:1 0 76px;padding:0 10px;white-space:nowrap;height:54px;border:2px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:manipulation}
 .tab b{font:700 24px/1 var(--font-display)}
 .tab small{font-size:12px;color:var(--muted)}
-.tab.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
-.tab.on small{color:var(--on-primary);opacity:.85}
+.tab{border-color:var(--sc);background:var(--surface);background:color-mix(in srgb,var(--sc) 20%,var(--surface))}
+.tab.on{background:var(--sc);border-color:var(--sc);color:var(--st);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--sc)}
+.tab.on small{color:var(--st);opacity:.9}
 .strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font:500 18px/1 var(--font-display)}
 .strip>div{padding:8px 10px;border-radius:8px;flex:1 1 150px}
 .strip b{font-weight:700;font-size:20px}
@@ -190,8 +191,6 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;background
     <div class="wrap">
       <header class="brand">
         <h1>Brakarz<span>+</span></h1>
-        <p>Szacunki brakarskie w terenie</p>
-        <p class="by">Autor: Radosław Tkaczyk</p>
         <div class="ruler" aria-hidden="true"></div>
       </header>
       <div id="resume"></div>
@@ -203,9 +202,10 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;background
       <section class="card" id="savedCard" hidden>
         <h2>Zapisane</h2>
         <ul class="jobs" id="savedList"></ul>
-        <p class="note">Dane są w pamięci tej przeglądarki. Po każdej powierzchni zrób eksport CSV.</p>
+        <p class="note">Dane są w pamięci tej przeglądarki. Po każdej powierzchni zrób eksport do pliku.</p>
       </section>
     </div>
+    <footer class="foot">Autor: Radosław Tkaczyk</footer>
   </section>
 
   <section id="v-count" class="screen" hidden>
@@ -249,7 +249,10 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;background
 (function(){
 'use strict';
 const CLASSES=[[7,8.9,8],[9,10.9,10],[11,12.9,12],[13,14.9,14],[15,16.9,16],[17,18.9,18],[19,20.9,20],[21,22.9,22],[23,24.9,24],[25,26.9,26],[27,30.9,29],[31,34.9,33],[35,38.9,37],[39,42.9,41],[43,46.9,45],[47,50.9,49],[51,54.9,53],[55,58.9,57],[59,62.9,61],[63,66.9,65],[67,70.9,69],[71,74.9,73],[75,78.9,77],[79,82.9,81],[83,86.9,85],[87,90.9,89]];
-const SPECIES=[['So','sosna'],['Św','świerk'],['Md','modrzew'],['Jd','jodła'],['Dg','daglezja'],['Db','dąb'],['DbC','dąb czerwony'],['Bk','buk'],['Brz','brzoza'],['Ol','olsza'],['Js','jesion'],['Gb','grab'],['Kl','klon'],['Jw','jawor'],['Lp','lipa'],['Wz','wiąz'],['Tp','topola'],['Os','osika'],['Wb','wierzba'],['Czr','czereśnia'],['Jrz','jarząb'],['Ak','robinia akacjowa']];
+const SPECIES=[['So','sosna'],['Św','świerk'],['Md','modrzew'],['Jd','jodła'],['Db','dąb'],['Bk','buk'],['Brz','brzoza'],['Ol','olsza'],['Js','jesion'],['Gb','grab'],['Jw','jawor'],['Tp','topola'],['Os','osika'],['Ak','akacja']];
+/* kolory z legendy: grupy gatunków mają wspólny kolor */
+const SPCOL={Bk:'#F2C200',Gb:'#F2C200',Brz:'#3FDDE6',Ak:'#3FDDE6',Db:'#8E8E8E',Js:'#8E8E8E',Jw:'#8E8E8E',Jd:'#1F95FF',Ol:'#00D46A',Os:'#F08080',Tp:'#F08080',So:'#D08040',Md:'#D08040','Św':'#B0A0F0'};
+function inkOn(hex){const n=parseInt(hex.slice(1),16),r=n>>16,g=(n>>8)&255,b=n&255;return (0.299*r+0.587*g+0.114*b)>150?'#10241a':'#ffffff'}
 const LS_JOBS='brakarz.jobs.v1', LS_LAST='brakarz.last.v1';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -319,20 +322,20 @@ $('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))sheetClose()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)sheetClose()});
 
 /* formularz danych (start i ustawienia) */
-const OPT='<option value="__none">Brak</option>'+SPECIES.map(s=>`<option value="${s[0]}">${s[0]} · ${s[1]}</option>`).join('')+'<option value="__x">Inny gatunek…</option>';
+const OPT='<option value="__none">Brak</option>'+SPECIES.map(s=>`<option value="${s[0]}">${s[0]} · ${s[1]}</option>`).join('');
 const MAXSP=12, formN={};
-function nPos(st){return Math.max(3,...st.slots.map((s,i)=>(s.pos!==undefined?s.pos:i)+1))}
+function nPos(st){return Math.max(1,...st.slots.map((s,i)=>(s.pos!==undefined?s.pos:i)+1))}
 function rowsHTML(p,from,to,withF){
   let sp='';
   for(let i=from;i<to;i++){
-    sp+=`<div class="spg"><div class="sp"><span class="chip" aria-hidden="true">${i+1}</span><select id="${p}sp${i}" aria-label="Gatunek ${i+1}">${OPT}</select><input id="${p}x${i}" class="custom" maxlength="6" placeholder="kod" hidden aria-label="Kod gatunku ${i+1}"></div><div class="sp sub"><label class="mini"><span>H [m]</span><input id="${p}hh${i}" inputmode="decimal" placeholder="np. 24" aria-label="Wysokość gatunku ${i+1}"></label>${withF?`<label class="mini"><span>f</span><input id="${p}f${i}" inputmode="decimal" aria-label="Współczynnik kształtu, gatunek ${i+1}"></label>`:''}</div></div>`;
+    sp+=`<div class="spg"><div class="sp"><span class="chip" aria-hidden="true">${i+1}</span><select id="${p}sp${i}" aria-label="Gatunek ${i+1}">${OPT}</select></div><div class="sp sub"><label class="mini"><span>H [m]</span><input id="${p}hh${i}" inputmode="decimal" placeholder="np. 24" aria-label="Wysokość gatunku ${i+1}"></label>${withF?`<label class="mini"><span>f</span><input id="${p}f${i}" inputmode="decimal" aria-label="Współczynnik kształtu, gatunek ${i+1}"></label>`:''}</div></div>`;
   }
   return sp;
 }
 function fieldsHTML(p,withF){
-  formN[p]=3; formN[p+'f']=!!withF;
+  formN[p]=1; formN[p+'f']=!!withF;
   return `<label class="fld"><span>Adres wydzielenia</span><input id="${p}addr" autocomplete="off" autocapitalize="off" placeholder="np. 04-21-1-123-b-00"></label>
-  <fieldset class="species"><legend>Gatunki i ich wysokości na powierzchni</legend><div id="${p}spl">${rowsHTML(p,0,3,withF)}</div></fieldset>
+  <fieldset class="species"><legend>Gatunki i ich wysokości na powierzchni</legend><div id="${p}spl">${rowsHTML(p,0,1,withF)}</div></fieldset>
   <p class="err" id="${p}err" role="alert"></p>`;
 }
 function addRow(p){
@@ -340,10 +343,9 @@ function addRow(p){
   $(p+'spl').insertAdjacentHTML('beforeend',rowsHTML(p,i,i+1,formN[p+'f'])); formN[p]=i+1; syncSlot(p,i);
 }
 function growForm(p){while(formN[p]<MAXSP&&$(p+'sp'+(formN[p]-1)).value!=='__none')addRow(p)}
-function setRows(p,n){n=Math.min(MAXSP,Math.max(3,n));$(p+'spl').innerHTML=rowsHTML(p,0,n,formN[p+'f']);formN[p]=n}
+function setRows(p,n){n=Math.min(MAXSP,Math.max(1,n));$(p+'spl').innerHTML=rowsHTML(p,0,n,formN[p+'f']);formN[p]=n}
 function syncSlot(p,i){
   const v=$(p+'sp'+i).value, none=v==='__none';
-  $(p+'x'+i).hidden=v!=='__x';
   const hh=$(p+'hh'+i), f=$(p+'f'+i);
   hh.disabled=none; if(none)hh.value='';
   if(f)f.disabled=none;
@@ -359,7 +361,7 @@ function bindForm(p){
   });
   $(p+'spl').addEventListener('change',e=>{
     const m=/^.*sp(\d+)$/.exec(e.target.id||''); if(!m||e.target.tagName!=='SELECT')return;
-    const i=+m[1]; syncSlot(p,i); const x=$(p+'x'+i); if(!x.hidden)x.focus();
+    const i=+m[1]; syncSlot(p,i);
     growForm(p);
   });
 }
@@ -368,10 +370,9 @@ function fillForm(p,v){
   /* wysokości wpisuje się przy gatunkach */
   setRows(p,v.codes.length);
   for(let i=0;i<formN[p];i++){
-    const known=SPECIES.some(s=>s[0]===v.codes[i]);
-    const none=!v.codes[i];
-    $(p+'sp'+i).value=none?'__none':(known?v.codes[i]:'__x');
-    const x=$(p+'x'+i); x.hidden=none||known; x.value=(none||known)?'':v.codes[i];
+    const none=!v.codes[i], se=$(p+'sp'+i);
+    if(!none&&!SPECIES.some(s=>s[0]===v.codes[i]))se.insertAdjacentHTML('beforeend',`<option value="${esc(v.codes[i])}">${esc(v.codes[i])}</option>`);
+    se.value=none?'__none':v.codes[i];
     const hh=$(p+'hh'+i); if(hh)hh.value=v.heights&&v.heights[i]>0?hm(v.heights[i]):'';
     const f=$(p+'f'+i); if(f)f.value=String(v.factors[i]).replace('.',',');
     syncSlot(p,i);
@@ -386,7 +387,6 @@ function readForm(p,needAddr){
   for(let i=0;i<formN[p];i++){
     let c=$(p+'sp'+i).value;
     if(c==='__none'){codes.push(null);heights.push(null);factors.push(0.45);continue}
-    if(c==='__x')c=$(p+'x'+i).value.trim();
     if(!c)return {err:'Wpisz kod gatunku '+(i+1)+'.'};
     codes.push(c);
     const hs=$(p+'hh'+i).value.trim().replace(',','.'); let hv=null;
@@ -434,7 +434,7 @@ function refreshStart(){
   $('savedCard').hidden=rest.length===0;
   $('savedList').innerHTML=rest.map(jobItem).join('');
   const last=jobs[0];
-  fillForm('n-',{address:'',height:'',codes:last?Array.from({length:nPos(last)},(_,i)=>i).map(i=>{const s=slotAtPos(last,i);return s?s.code:null}):['So','Św','Md'],factors:[.45,.45,.45],heights:[null,null,null]});
+  fillForm('n-',{address:'',height:'',codes:[],factors:[],heights:[]});
   $('n-err').textContent='';
 }
 function openJob(id){
@@ -475,16 +475,17 @@ function renderCount(){
   const pg=$('c-list'); requestAnimationFrame(()=>{pg.scrollLeft=active*pg.clientWidth});
 }
 function tabLabel(s){return (s.height>0?'H '+hm(s.height)+' · ':'')+slotTotals(state,s).n+' szt.'}
+function tabStyle(code){const c=SPCOL[code];return c?` style="--sc:${c};--st:${inkOn(c)}"`:''}
 function renderTabs(){
   const tb=$('c-tabs'), sl=tb.scrollLeft;
-  tb.innerHTML=state.slots.map((s,i)=>`<button type="button" role="tab" aria-selected="${i===active}" class="tab${i===active?' on':''}" data-i="${i}"><b>${esc(s.code)}</b><small id="tb${i}">${tabLabel(s)}</small></button>`).join('');
+  tb.innerHTML=state.slots.map((s,i)=>`<button type="button" role="tab" aria-selected="${i===active}" class="tab${i===active?' on':''}" data-i="${i}"${tabStyle(s.code)}><b>${esc(s.code)}</b><small id="tb${i}">${tabLabel(s)}</small></button>`).join('');
   tb.scrollLeft=sl;
   const el=tb.children[active];
   if(el){if(el.offsetLeft<tb.scrollLeft)tb.scrollLeft=el.offsetLeft-8;else if(el.offsetLeft+el.offsetWidth>tb.scrollLeft+tb.clientWidth)tb.scrollLeft=el.offsetLeft+el.offsetWidth-tb.clientWidth+8}
 }
 function goPage(i){
   active=i; clearArm(); renderTabs(); refreshSummary();
-  const pg=$('c-list'); pg.scrollTo({left:i*pg.clientWidth,behavior:'smooth'});
+  const pg=$('c-list'); pg.scrollTo({left:i*pg.clientWidth,behavior:'auto'});
 }
 $('c-tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;goPage(+b.dataset.i);buzz(8)});
 $('c-list').addEventListener('scroll',()=>{
@@ -649,7 +650,6 @@ function q(v){v=String(v);return /[;"\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"'
 function buildCSV(st){
   const L=[], row=a=>L.push(a.map(q).join(';'));
   row(['Brakarz+ – szacunek brakarski']);
-  row(['Autor aplikacji','Radosław Tkaczyk']);
   row(['Adres wydzielenia',st.address]);
   st.slots.forEach(s=>row(['Wysokość gatunku '+s.code+' [m]',hm(s.height>0?s.height:(st.height||''))]));
   row(['Data zapisu',dateStr(st.updated)]);
@@ -665,8 +665,6 @@ function buildCSV(st){
     r.push(rn,fm(rv)); tn+=rn; tv+=rv; row(r);
   });
   const r=['Razem','','']; st.slots.forEach((s,i)=>r.push(f[i].n,'',fm(f[i].v))); r.push(tn,fm(tv)); row(r);
-  const sg=[]; st.slots.forEach(s=>(s.singles||[]).forEach(x=>{if(s.counts[x.mid])sg.push([s.code,x.mid,hm(x.h),fm(treeVol(s,x.mid,x.h))])}));
-  if(sg.length){row([]);row(['Drzewa z własną wysokością (wliczone w tabelę powyżej)']);row(['Gatunek','Pierśnica średnio [cm]','Wysokość [m]','Masa [m3]']);sg.forEach(a=>row(a));}
   return L.join('\r\n');
 }
 function fileName(ext){
@@ -705,7 +703,7 @@ const STYLES_XML=(()=>{
   const fonts=['<font><sz val="11"/><name val="Calibri"/></font>','<font><b/><sz val="11"/><color rgb="FF1F3A2C"/><name val="Calibri"/></font>','<font><b/><sz val="16"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>','<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>','<font><i/><sz val="9"/><color rgb="FF6B7770"/><name val="Calibri"/></font>'];
   const fills=['<fill><patternFill patternType="none"/></fill>','<fill><patternFill patternType="gray125"/></fill>'].concat(['FF1F4A35','FFE3EEE7','FFF3F6F4','FF2F6B4F','FFC9DFD0'].map(c=>`<fill><patternFill patternType="solid"><fgColor rgb="${c}"/><bgColor indexed="64"/></patternFill></fill>`));
   const side=t=>['left','right','top','bottom'].map(k=>`<${k} style="thin"><color rgb="FFB9C5BE"/></${k}>`).join('');
-  const borders=['<border><left/><right/><top/><bottom/><diagonal/></border>','<border>'+side()+'<diagonal/></border>'];
+  const borders=['<border><left/><right/><top/><bottom/><diagonal/></border>','<border>'+side()+'<diagonal/></border>','<border><left style="thick"><color rgb="FF1F4A35"/></left>'+['right','top','bottom'].map(k=>`<${k} style="thin"><color rgb="FFB9C5BE"/></${k}>`).join('')+'<diagonal/></border>','<border><left style="thick"><color rgb="FFFFFFFF"/></left>'+['right','top','bottom'].map(k=>`<${k} style="thin"><color rgb="FFB9C5BE"/></${k}>`).join('')+'<diagonal/></border>'];
   const al=(h,w)=>`<alignment horizontal="${h}" vertical="center"${w?' wrapText="1"':''}/>`;
   // [numFmt,font,fill,border,align]
   const X=[
@@ -725,6 +723,8 @@ const STYLES_XML=(()=>{
    [0,1,6,1,al('center')],          //13 kolumna razem
    [164,1,6,1,al('right')]          //14 kolumna razem 0.000
   ];
+  if(X.length!==15)throw new Error('XV');
+  X.push(...X.map((a,k)=>a[3]===1?[a[0],a[1],a[2],(k===10||k===11)?3:2,a[4]]:a)); // 15+: to samo z grubą lewą krawędzią
   const xf=a=>`<xf numFmtId="${a[0]}" fontId="${a[1]}" fillId="${a[2]}" borderId="${a[3]}" xfId="0" applyFont="1" applyFill="1" applyBorder="1"${a[0]?' applyNumberFormat="1"':''}${a[4]?' applyAlignment="1">'+a[4]+'</xf>':'/>'}`;
   return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.000"/></numFmts><fonts count="'+fonts.length+'">'+fonts.join('')+'</fonts><fills count="'+fills.length+'">'+fills.join('')+'</fills><borders count="'+borders.length+'">'+borders.join('')+'</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="'+X.length+'">'+X.map(xf).join('')+'</cellXfs></styleSheet>';
 })();
@@ -754,6 +754,7 @@ function xlsxBlob(rows,widths){
   ]);
 }
 /* /XLSX */
+const XV=15;
 function xlsxWidths(){return [11,11,12].concat(state.slots.flatMap(()=>[9,11,12])).concat([10,12])}
 function xlsxRows(st){
   const rd=v=>Math.round(v*1e5)/1e5;
@@ -787,6 +788,9 @@ function xlsxRows(st){
   const nt=R.length+1; M.push(`A${nt}:C${nt}`); H[R.length]=22; R.push(t);
   R.push(blank());
   const nn=blank(); nn[0]=S('Masa 1 szt. jest wartością przybliżoną (wzór tymczasowy). Wartości poprawione ręcznie nadpisują wzór. Drzewa z własną wysokością są wliczone w sumy.',12); R.push(nn);
+  const cuts=st.slots.map((s,i)=>3+i*3).concat([cr]);
+  for(let ri=n1-1;ri<R.length;ri++){const row=R[ri]; if(row.length<nc)continue;
+    cuts.forEach(c=>{const x=row[c]; if(x&&typeof x==='object'&&x.s!==undefined&&x.s>1&&x.s!==12&&x.s<XV)row[c]={v:x.v,s:x.s+XV}})}
   R.merges=M; R.heights=H; R.freeze=[3,hdrRows];
   return R;
 }
@@ -799,26 +803,17 @@ function saveBlob(blob,name){
 /* eksport i e-mail */
 $('t-export').addEventListener('click',()=>{
   persist(true);
-  const csv=buildCSV(state);
-  sheetOpen(`<h2>Eksport</h2><p class="hint">Excel (.xlsx) ma liczby w komórkach, więc da się je od razu sumować. CSV ma średnik jako separator i przecinek dziesiętny.</p>
-  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button></div>
-  <div class="actions"><button class="btn" id="x-dl" type="button">Pobierz CSV</button><button class="btn" id="x-cp" type="button">Kopiuj CSV</button></div>
-  <details><summary>Tekst CSV</summary><textarea id="x-ta" readonly rows="8" aria-label="Zawartość CSV"></textarea></details>
+  sheetOpen(`<h2>Eksport</h2><p class="hint">Excel (.xlsx) ma liczby w komórkach, a tabela jest gotowa do wydruku. CSV to prosty plik tekstowy do innych programów.</p>
+  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button><button class="btn" id="x-dl" type="button">Pobierz CSV</button></div>
   <button class="btn" id="x-close" type="button" style="width:100%">Zamknij</button>`);
-  $('x-ta').value=csv;
   $('x-close').addEventListener('click',sheetClose);
-  $('x-xl').addEventListener('click',()=>{
-    try{saveBlob(xlsxBlob(xlsxRows(state),xlsxWidths()),fileName('xlsx')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Kopiuj CSV”.')}
-    catch(err){toast('Nie udało się przygotować pliku Excel')}
-  });
   $('x-dl').addEventListener('click',()=>{
-    try{saveBlob(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),fileName('csv')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Kopiuj CSV”.')}
-    catch(err){toast('Pobieranie niedostępne. Użyj „Kopiuj CSV”.')}
+    try{saveBlob(new Blob(['\ufeff'+buildCSV(state)],{type:'text/csv;charset=utf-8'}),fileName('csv')); toast('Pobieranie uruchomione. Plik znajdziesz w pobranych.')}
+    catch(err){toast('Nie udało się przygotować pliku CSV')}
   });
-  $('x-cp').addEventListener('click',()=>{
-    const ta=$('x-ta');
-    const fallback=()=>{ta.focus();ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}toast(ok?'Skopiowano CSV':'Zaznacz tekst i skopiuj ręcznie')};
-    try{navigator.clipboard.writeText(csv).then(()=>toast('Skopiowano CSV'),fallback)}catch(err){fallback()}
+  $('x-xl').addEventListener('click',()=>{
+    try{saveBlob(xlsxBlob(xlsxRows(state),xlsxWidths()),fileName('xlsx')); toast('Pobieranie uruchomione. Plik znajdziesz w pobranych.')}
+    catch(err){toast('Nie udało się przygotować pliku Excel')}
   });
 });
 
