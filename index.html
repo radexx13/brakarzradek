@@ -1,0 +1,771 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1f4a35"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-192.png"><style>[hidden]{display:none!important}body{margin:0;font:14px system-ui}:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}img{max-width:100%}</style>
+<title>Brakarz+</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Aplikacja do szacunków brakarskich w lesie. Wpisuje się adres wydzielenia, wybiera trzy gatunki z ich wysokościami i liczy drzewa w klasach pierśnic przyciskami plus i minus. Druga strona to tabela z masą w m³, możliwością dodania pojedynczego drzewa o innej wysokości oraz eksport do Excela i CSV z możliwością wysłania pliku e-mailem. Wzorowana na Leśniku+ i papierowym druku brakarskim.">
+<meta name="author" content="Radosław Tkaczyk">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600;700&display=swap">
+<style>
+/* Układ: ekran startowy z sylwetką lasu, liczenie dużymi przyciskami jak w terenie, tabela jak papierowy druk brakarski. */
+:root{
+  --font-display:'Barlow Condensed','Arial Narrow',system-ui,sans-serif;
+  --font-body:'Barlow',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --bg:#e3ebe3; --surface:#fbfcfa; --surface2:#eef3ec; --field:#ffffff;
+  --ink:#13211a; --muted:#566559; --line:#c4d0c3;
+  --primary:#1f4a35; --on-primary:#f2f7f1;
+  --blaze:#e2650b; --on-blaze:#1b0e03;
+  --plus:#2f7d32; --on-plus:#ffffff; --minus:#b83a26; --on-minus:#ffffff;
+  --row-on:#d3e6d0; --focus:#0b6bcb;
+  --sky-bot:#f3f6ef; --tree-far:#a9c7b3; --tree-mid:#6a9a7c; --tree-near:#254f3a;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0c1511; --surface:#16231c; --surface2:#1b2b22; --field:#0f1a14;
+    --ink:#e4ede4; --muted:#93a597; --line:#2a3d31;
+    --primary:#6fbf90; --on-primary:#08140d;
+    --blaze:#f0782a; --on-blaze:#1b0e03;
+    --plus:#4aa84d; --on-plus:#07120a; --minus:#e0624d; --on-minus:#1a0703;
+    --row-on:#203a29; --focus:#6db3ff;
+    --sky-bot:#1b3527; --tree-far:#24473a; --tree-mid:#173226; --tree-near:#0a1912;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0c1511; --surface:#16231c; --surface2:#1b2b22; --field:#0f1a14;
+  --ink:#e4ede4; --muted:#93a597; --line:#2a3d31;
+  --primary:#6fbf90; --on-primary:#08140d;
+  --blaze:#f0782a; --on-blaze:#1b0e03;
+  --plus:#4aa84d; --on-plus:#07120a; --minus:#e0624d; --on-minus:#1a0703;
+  --row-on:#203a29; --focus:#6db3ff;
+  --sky-bot:#1b3527; --tree-far:#24473a; --tree-mid:#173226; --tree-near:#0a1912;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 var(--font-body)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:30;background:var(--bg)}
+h1,h2,p{margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.wrap{max-width:640px;margin-inline:auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap.wide{max-width:1040px}
+
+/* ekran startowy */
+.start{position:relative;overflow:hidden;min-height:calc(100svh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));background:linear-gradient(var(--bg),var(--sky-bot) 75%)}
+.start .wrap{position:relative;z-index:1;padding-top:28px;padding-bottom:260px;display:flex;flex-direction:column;gap:16px}
+#forest{position:absolute;left:0;bottom:0;width:100%;height:300px;display:block}
+#forest .sun{fill:var(--blaze);opacity:.22}
+#forest .far{fill:var(--tree-far)}
+#forest .mid{fill:var(--tree-mid)}
+#forest .near{fill:var(--tree-near)}
+.brand h1{font:700 60px/0.95 var(--font-display);letter-spacing:.01em;color:var(--primary)}
+.brand h1 span{color:var(--blaze)}
+.brand p{margin-top:6px;color:var(--muted);font-weight:500}
+.brand p.by{margin-top:2px;font-size:14px;font-weight:400}
+.ruler{height:14px;margin-top:12px;max-width:300px;color:var(--primary);opacity:.75;
+  background:
+   repeating-linear-gradient(90deg,currentColor 0 1.5px,transparent 1.5px 40px) bottom/100% 14px no-repeat,
+   repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 8px) bottom/100% 7px no-repeat}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 8px 28px rgba(0,0,0,.10)}
+.card h2{font:700 24px/1.1 var(--font-display);letter-spacing:.02em;text-transform:uppercase;margin-bottom:12px}
+.fld{display:block;margin-bottom:12px}
+.fld span,legend{display:block;font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em;margin-bottom:4px;padding:0}
+.fld input,.fld select,.sp select,.sp .custom,.mini input{width:100%;height:48px;border:1.5px solid var(--line);border-radius:10px;background:var(--field);padding:0 12px}
+fieldset.species{border:0;margin:0 0 4px;padding:0}
+.spg{margin-bottom:12px}
+.sp{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.sp.sub{padding-left:36px;margin-bottom:0}
+.sp select{flex:1 1 auto;min-width:0}
+.sp .custom{flex:0 0 84px;width:84px}
+.chip{flex:0 0 28px;height:28px;border-radius:50%;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;font:700 16px var(--font-display)}
+.mini{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:6px}
+.mini span{margin:0;font-weight:700;white-space:nowrap}
+.mini input{padding:0 8px;text-align:right}
+.err{color:var(--minus);font-weight:600;min-height:1.4em;margin:0 0 8px}
+.cta{display:block;width:100%;height:56px;border:0;border-radius:12px;background:var(--blaze);color:var(--on-blaze);font:700 24px var(--font-display);letter-spacing:.06em;text-transform:uppercase;cursor:pointer;touch-action:manipulation}
+.cta.sm{height:48px;font-size:20px;width:auto;padding:0 18px}
+.btn{height:48px;padding:0 16px;border:1.5px solid var(--line);border-radius:12px;background:var(--surface);font-weight:600;cursor:pointer;touch-action:manipulation}
+.btn.sm{height:40px;padding:0 12px;font-size:15px}
+.btn:active,.cta:active{filter:brightness(.92)}
+.jobs{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.job{display:flex;gap:8px;align-items:stretch}
+.job .open{flex:1 1 auto;min-width:0;text-align:left;border:1.5px solid var(--line);border-radius:10px;background:var(--surface2);padding:10px 12px;cursor:pointer}
+.job .open b{display:block;overflow-wrap:anywhere}
+.job .open small{display:block;color:var(--muted);margin-top:2px}
+.job .del{flex:0 0 auto;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);padding:0 12px;cursor:pointer;color:var(--minus);font-weight:600}
+.job .del.arm{background:var(--minus);color:var(--on-minus);border-color:var(--minus)}
+.resume{border-color:var(--blaze)}
+.resume h2{color:var(--blaze)}
+.note{color:var(--muted);font-size:14px;margin-top:10px}
+
+/* liczenie */
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);padding-bottom:8px}
+.barrow{display:flex;align-items:center;gap:10px;padding-top:8px}
+.addr{flex:1 1 auto;min-width:0;font:700 22px/1.05 var(--font-display);overflow-wrap:anywhere}
+.addr small{display:block;font:500 13px var(--font-body);color:var(--muted);margin-top:2px}
+.tabs{display:flex;gap:8px;margin-top:8px}
+.tab{flex:1 1 0;min-width:0;height:54px;border:2px solid var(--line);border-radius:10px;background:var(--surface);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;touch-action:manipulation}
+.tab b{font:700 24px/1 var(--font-display)}
+.tab small{font-size:12px;color:var(--muted)}
+.tab.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.tab.on small{color:var(--on-primary);opacity:.85}
+.strip{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;font:500 18px/1 var(--font-display)}
+.strip>div{padding:8px 10px;border-radius:8px;flex:1 1 150px}
+.strip b{font-weight:700;font-size:20px}
+#c-slot{background:var(--blaze);color:var(--on-blaze)}
+#c-all{background:var(--surface2);border:1px solid var(--line)}
+.heads,.row{display:grid;grid-template-columns:54px 1fr 52px 1fr 58px;gap:6px;align-items:center}
+.heads{margin-top:8px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.heads span:nth-child(3),.heads span:nth-child(5){text-align:center}
+.list{padding-bottom:110px}
+.row{padding:5px 0;border-bottom:1px solid var(--line)}
+.row.has{background:var(--row-on)}
+.row .d{text-align:center;line-height:1}
+.row .d b{display:block;font:700 26px var(--font-display)}
+.row .d small{font-size:11px;color:var(--muted)}
+.b{height:54px;border:0;border-radius:10px;font:700 36px/1 var(--font-display);cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.b.plus{background:var(--plus);color:var(--on-plus)}
+.b.minus{background:var(--minus);color:var(--on-minus)}
+.b:active{transform:scale(.96);filter:brightness(1.12)}
+.row .n{text-align:center;font:700 30px var(--font-display);color:var(--muted)}
+.row.has .n{color:var(--ink)}
+.row .m{text-align:right;font:500 17px var(--font-display);font-variant-numeric:tabular-nums;padding-right:2px}
+.dock{position:fixed;left:0;right:0;bottom:0;z-index:8;background:var(--bg);border-top:1px solid var(--line)}
+.dockin{display:flex;gap:8px;padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+.dockin .btn{flex:1 1 0}
+.dockin .cta{flex:1.4 1 0}
+
+/* tabela */
+.hint{color:var(--muted);font-size:14px}
+.tb{padding-bottom:6px}
+.tw{margin-top:8px;margin-bottom:100px;overflow:auto;max-height:calc(100svh - 220px);border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+table.grid{border-collapse:separate;border-spacing:0;font-variant-numeric:tabular-nums;font-size:15px;min-width:max-content}
+.grid th,.grid td{border-bottom:1px solid var(--line);padding:0;height:42px;white-space:nowrap}
+.grid thead th{position:sticky;background:var(--surface2);z-index:2;font:700 16px var(--font-display);letter-spacing:.03em;text-align:center;padding:0 6px;height:34px}
+.grid thead tr:first-child th{top:0}
+.grid thead tr:nth-child(2) th{top:34px;font:600 12px var(--font-body);color:var(--muted)}
+.grid .s1,.grid .s2{position:sticky;background:var(--surface);z-index:1;text-align:center}
+.grid .s1{left:0;min-width:78px}
+.grid .s2{left:78px;min-width:40px;font:700 18px var(--font-display);border-right:2px solid var(--line)}
+.grid thead .s1,.grid thead .s2{z-index:4;background:var(--surface2)}
+.grid .g{border-left:2px solid var(--line)}
+.grid td.num{text-align:right;padding:0 8px;min-width:64px}
+.grid td.tot{font-weight:600}
+.grid tr.z td:not(.s1):not(.s2) input{color:var(--muted)}
+.grid tr.z .s1,.grid tr.z .s2{color:var(--muted)}
+.cell{width:100%;min-width:56px;border:0;background:transparent;text-align:right;padding:0 8px;height:41px;border-radius:0}
+.cell:focus{outline:2px solid var(--focus);outline-offset:-2px;background:var(--field)}
+.cell.ov{box-shadow:inset 0 -3px 0 var(--blaze)}
+.grid tfoot td{position:sticky;bottom:0;background:var(--surface2);font-weight:700;border-top:2px solid var(--line);z-index:2}
+.grid tfoot .s1,.grid tfoot .s2{z-index:4}
+
+/* arkusz i komunikaty */
+.sheet{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.sheet-in{width:100%;max-width:640px;max-height:92svh;overflow:auto;background:var(--surface);border-radius:18px 18px 0 0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.sheet-in h2{font:700 26px var(--font-display);text-transform:uppercase;letter-spacing:.02em;margin-bottom:10px}
+.actions{display:flex;gap:8px;margin:12px 0}
+.actions>*{flex:1 1 0}
+.actions.col{flex-direction:column}
+.actions.col>*{flex:none;width:100%}
+summary{cursor:pointer;font-weight:600;margin:4px 0 8px}
+textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;background:var(--field);padding:10px;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;margin-bottom:12px;resize:vertical}
+#toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:999px;font-weight:600;max-width:90vw;text-align:center;opacity:0;pointer-events:none;transition:opacity .2s;z-index:50}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head><body>
+<div id="app">
+  <section id="v-start" class="screen start">
+    <svg id="forest" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+    <div class="wrap">
+      <header class="brand">
+        <h1>Brakarz<span>+</span></h1>
+        <p>Szacunki brakarskie w terenie</p>
+        <p class="by">Autor: Radosław Tkaczyk</p>
+        <div class="ruler" aria-hidden="true"></div>
+      </header>
+      <div id="resume"></div>
+      <form id="startForm" class="card" novalidate>
+        <h2>Nowe wydzielenie</h2>
+        <div id="startFields"></div>
+        <button class="cta" type="submit">Zacznij liczenie</button>
+      </form>
+      <section class="card" id="savedCard" hidden>
+        <h2>Zapisane</h2>
+        <ul class="jobs" id="savedList"></ul>
+        <p class="note">Dane są w pamięci tej przeglądarki. Po każdej powierzchni zrób eksport CSV.</p>
+      </section>
+    </div>
+  </section>
+
+  <section id="v-count" class="screen" hidden>
+    <div class="bar"><div class="wrap">
+      <div class="barrow">
+        <button class="btn sm" id="c-back" type="button">← Start</button>
+        <h2 class="addr" id="c-addr"></h2>
+        <button class="btn sm" id="c-set" type="button">Dane</button>
+      </div>
+      <div class="tabs" id="c-tabs" role="tablist" aria-label="Gatunki"></div>
+      <div class="strip"><div id="c-slot"></div><div id="c-all"></div></div>
+      <div class="heads"><span>Pierśn.</span><span></span><span>Szt.</span><span></span><span>m³</span></div>
+    </div></div>
+    <div class="wrap"><div class="list" id="c-list"></div></div>
+    <div class="dock"><div class="wrap dockin">
+      <button class="btn" id="c-undo" type="button">Cofnij</button>
+      <button class="btn" id="c-save" type="button">Zapisz</button>
+      <button class="cta sm" id="c-table" type="button">Tabela</button>
+    </div></div>
+  </section>
+
+  <section id="v-table" class="screen" hidden>
+    <div class="wrap wide">
+      <div class="barrow tb">
+        <button class="btn sm" id="t-back" type="button">← Liczenie</button>
+        <h2 class="addr" id="t-addr"></h2>
+      </div>
+      <p class="hint">Szt. i m³/szt. można poprawić w komórkach. Puste pole m³/szt. wraca do wartości obliczonej. Gwiazdka (*) oznacza klasę z drzewami o własnej wysokości.</p>
+      <button class="btn" id="t-single" type="button" style="margin-top:8px">+ Drzewo z własną wysokością</button>
+      <div class="tw" id="t-wrap"></div>
+    </div>
+    <div class="dock"><div class="wrap wide dockin">
+      <button class="btn" id="t-save" type="button">Zapisz</button>
+      <button class="cta sm" id="t-export" type="button">Eksport CSV</button>
+    </div></div>
+  </section>
+</div>
+<div class="sheet" id="sheet" hidden><div class="sheet-in" id="sheet-in" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function(){
+'use strict';
+const CLASSES=[[7,8.9,8],[9,10.9,10],[11,12.9,12],[13,14.9,14],[15,16.9,16],[17,18.9,18],[19,20.9,20],[21,22.9,22],[23,24.9,24],[25,26.9,26],[27,30.9,29],[31,34.9,33],[35,38.9,37],[39,42.9,41],[43,46.9,45],[47,50.9,49],[51,54.9,53],[55,58.9,57],[59,62.9,61],[63,66.9,65],[67,70.9,69],[71,74.9,73],[75,78.9,77],[79,82.9,81],[83,86.9,85],[87,90.9,89]];
+const SPECIES=[['So','sosna'],['Św','świerk'],['Md','modrzew'],['Jd','jodła'],['Dg','daglezja'],['Db','dąb'],['DbC','dąb czerwony'],['Bk','buk'],['Brz','brzoza'],['Ol','olsza'],['Js','jesion'],['Gb','grab'],['Kl','klon'],['Jw','jawor'],['Lp','lipa'],['Wz','wiąz'],['Tp','topola'],['Os','osika'],['Wb','wierzba'],['Czr','czereśnia'],['Jrz','jarząb'],['Ak','robinia akacjowa']];
+const LS_JOBS='brakarz.jobs.v1', LS_LAST='brakarz.last.v1';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf=(x,d)=>x.toFixed(d).replace('.',',');
+const fm=x=>nf(x,3), fm2=x=>x===0?'0':nf(x,2);
+const rng=(lo,hi)=>lo+'–'+String(hi).replace('.',',');
+const hm=x=>String(x).replace('.',',');
+const dateStr=t=>new Date(t).toLocaleString('pl-PL',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+
+/* pamięć */
+const mem={};
+function lsGet(k){try{const v=localStorage.getItem(k);return v===null?(mem[k]??null):v}catch(e){return mem[k]??null}}
+function lsSet(k,v){mem[k]=v;try{localStorage.setItem(k,v)}catch(e){}}
+function loadJobs(){try{const a=JSON.parse(lsGet(LS_JOBS)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}}
+function saveJobs(a){lsSet(LS_JOBS,JSON.stringify(a))}
+
+/* model */
+let state=null, active=0, undo=[], refs=[];
+function newState(address,height,codes,factors,heights){
+  return {id:'j'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),address,height,created:Date.now(),updated:Date.now(),
+    slots:codes.map((c,i)=>({code:c,factor:factors?factors[i]:0.45,height:heights&&heights[i]>0?heights[i]:null,counts:{},mass:{}}))};
+}
+function perTree(st,slot,mid){
+  const ov=slot.mass[mid]; if(typeof ov==='number')return ov;
+  const H=slot.height>0?slot.height:st.height;
+  if(!(H>0))return 0;
+  const d=mid/100; return Math.PI/4*d*d*H*slot.factor;
+}
+function treeVol(s,mid,H){const d=mid/100;return Math.PI/4*d*d*H*s.factor}
+function singlesIn(s,mid){return Math.min((s.singles||[]).filter(x=>x.mid===mid).length,s.counts[mid]||0)}
+function classVol(st,s,mid){
+  const k=s.counts[mid]||0; if(!k)return 0;
+  const ex=(s.singles||[]).filter(x=>x.mid===mid).slice(0,k);
+  return (k-ex.length)*perTree(st,s,mid)+ex.reduce((a,x)=>a+treeVol(s,mid,x.h),0);
+}
+function trimSingles(s,mid){
+  if(!s.singles)return;
+  const k=s.counts[mid]||0; let n=s.singles.filter(x=>x.mid===mid).length;
+  for(let i=s.singles.length-1;i>=0&&n>k;i--){if(s.singles[i].mid===mid){s.singles.splice(i,1);n--}}
+}
+function slotTotals(st,slot){
+  let n=0,v=0;
+  for(const c of CLASSES){const k=slot.counts[c[2]]||0; if(k){n+=k;v+=classVol(st,slot,c[2]);}}
+  return {n,v};
+}
+function jobTotals(st){let n=0,v=0;st.slots.forEach(s=>{const t=slotTotals(st,s);n+=t.n;v+=t.v});return {n,v}}
+function heightInfo(st){return st.slots.map(s=>esc(s.code)+' H '+hm(s.height>0?s.height:(st.height||'?'))+' m').join(' · ')}
+function hasData(st){return st.slots.some(s=>Object.values(s.counts).some(v=>v>0)||Object.keys(s.mass).length>0)}
+function persist(force){
+  if(!state)return;
+  if(!force&&!hasData(state))return;
+  state.updated=Date.now();
+  const a=loadJobs(), i=a.findIndex(j=>j.id===state.id);
+  if(i>=0)a[i]=state; else a.unshift(state);
+  saveJobs(a); lsSet(LS_LAST,state.id);
+}
+
+/* komunikaty i arkusz */
+let tt=0;
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),2800)}
+let lastFocus=null;
+function sheetOpen(html){lastFocus=document.activeElement;$('sheet-in').innerHTML=html;$('sheet').hidden=false;const f=$('sheet-in').querySelector('input,button,select');if(f)f.focus()}
+function sheetClose(){$('sheet').hidden=true;$('sheet-in').innerHTML='';if(lastFocus&&lastFocus.focus)try{lastFocus.focus()}catch(e){}}
+$('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))sheetClose()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)sheetClose()});
+
+/* formularz danych (start i ustawienia) */
+const OPT=SPECIES.map(s=>`<option value="${s[0]}">${s[0]} · ${s[1]}</option>`).join('')+'<option value="__x">Inny gatunek…</option>';
+function fieldsHTML(p,withF){
+  let sp='';
+  for(let i=0;i<3;i++){
+    sp+=`<div class="spg"><div class="sp"><span class="chip" aria-hidden="true">${i+1}</span><select id="${p}sp${i}" aria-label="Gatunek ${i+1}">${OPT}</select><input id="${p}x${i}" class="custom" maxlength="6" placeholder="kod" hidden aria-label="Kod gatunku ${i+1}"></div><div class="sp sub"><label class="mini"><span>H [m]</span><input id="${p}hh${i}" inputmode="decimal" placeholder="np. 24" aria-label="Wysokość gatunku ${i+1}"></label>${withF?`<label class="mini"><span>f</span><input id="${p}f${i}" inputmode="decimal" aria-label="Współczynnik kształtu, gatunek ${i+1}"></label>`:''}</div></div>`;
+  }
+  return `<label class="fld"><span>Adres wydzielenia</span><input id="${p}addr" autocomplete="off" autocapitalize="off" placeholder="np. 07-12-1-11-123-b-00"></label>
+  <fieldset class="species"><legend>Gatunki i ich wysokości na powierzchni</legend>${sp}</fieldset>
+  <p class="err" id="${p}err" role="alert"></p>`;
+}
+function bindForm(p){
+  for(let i=0;i<3;i++){
+    $(p+'sp'+i).addEventListener('change',e=>{const x=$(p+'x'+i);x.hidden=e.target.value!=='__x';if(!x.hidden)x.focus()});
+  }
+}
+function fillForm(p,v){
+  $(p+'addr').value=v.address||'';
+  /* wysokości wpisuje się przy gatunkach */
+  for(let i=0;i<3;i++){
+    const known=SPECIES.some(s=>s[0]===v.codes[i]);
+    $(p+'sp'+i).value=known?v.codes[i]:'__x';
+    const x=$(p+'x'+i); x.hidden=known; x.value=known?'':v.codes[i];
+    const hh=$(p+'hh'+i); if(hh)hh.value=v.heights&&v.heights[i]>0?hm(v.heights[i]):'';
+    const f=$(p+'f'+i); if(f)f.value=String(v.factors[i]).replace('.',',');
+  }
+}
+function readForm(p,needAddr){
+  const address=$(p+'addr').value.trim();
+  /* wysokość tylko przy gatunkach */
+  if(needAddr&&!address)return {err:'Wpisz adres wydzielenia.'};
+  const codes=[],factors=[],heights=[];
+  for(let i=0;i<3;i++){
+    let c=$(p+'sp'+i).value; if(c==='__x')c=$(p+'x'+i).value.trim();
+    if(!c)return {err:'Wpisz kod gatunku '+(i+1)+'.'};
+    codes.push(c);
+    const hs=$(p+'hh'+i).value.trim().replace(',','.'); let hv=null;
+    hv=parseFloat(hs); if(!(hv>=3&&hv<=60))return {err:'Wysokość gatunku '+(i+1)+' podaj w metrach, od 3 do 60.'};
+    heights.push(hv);
+    const f=$(p+'f'+i); let fv=0.45;
+    if(f){fv=parseFloat(f.value.replace(',','.')); if(!(fv>=0.2&&fv<=0.9))return {err:'Współczynnik kształtu f ma być między 0,2 a 0,9.'};}
+    factors.push(fv);
+  }
+  if(new Set(codes.map(c=>c.toLowerCase())).size<3)return {err:'Każdy gatunek wybierz tylko raz.'};
+  return {address,codes,factors,heights};
+}
+
+/* nawigacja */
+function go(n){location.hash=n==='start'?'':n}
+function show(n){
+  ['start','count','table'].forEach(k=>{$('v-'+k).hidden=(k!==n)});
+  if(n==='start')refreshStart();
+  if(n==='count'){renderCount();wake();}
+  if(n==='table')renderTable();
+  window.scrollTo(0,0);
+}
+function route(){
+  const h=location.hash.replace('#','');
+  if((h==='liczenie'||h==='tabela')&&!state){
+    const id=lsGet(LS_LAST), j=loadJobs().find(x=>x.id===id);
+    if(j)state=j;
+  }
+  if((h==='liczenie'||h==='tabela')&&state){show(h==='liczenie'?'count':'table')}else{show('start')}
+}
+window.addEventListener('hashchange',route);
+
+/* ekran startowy */
+function jobLine(j){const t=jobTotals(j);return `${dateStr(j.updated)} · ${j.slots.map(s=>esc(s.code)).join(' ')} · ${t.n} szt. · ${fm(t.v)} m³`}
+function jobItem(j){return `<li class="job"><button type="button" class="open" data-id="${j.id}"><b>${esc(j.address||'Bez adresu')}</b><small>${jobLine(j)}</small></button><button type="button" class="del" data-id="${j.id}">Usuń</button></li>`}
+function refreshStart(){
+  const jobs=loadJobs().sort((a,b)=>b.updated-a.updated);
+  const r=$('resume');
+  if(jobs.length){
+    r.innerHTML=`<section class="card resume"><h2>Kontynuuj</h2><ul class="jobs">${jobItem(jobs[0])}</ul></section>`;
+  }else r.innerHTML='';
+  const rest=jobs.slice(1);
+  $('savedCard').hidden=rest.length===0;
+  $('savedList').innerHTML=rest.map(jobItem).join('');
+  const last=jobs[0];
+  fillForm('n-',{address:'',height:'',codes:last?last.slots.map(s=>s.code):['So','Św','Md'],factors:[.45,.45,.45],heights:[null,null,null]});
+  $('n-err').textContent='';
+}
+function openJob(id){
+  const j=loadJobs().find(x=>x.id===id); if(!j)return;
+  state=j; undo=[]; active=0; lsSet(LS_LAST,id); go('liczenie');
+}
+let armTimer=0;
+$('v-start').addEventListener('click',e=>{
+  const o=e.target.closest('.open'); if(o){openJob(o.dataset.id);return}
+  const d=e.target.closest('.del'); if(!d)return;
+  if(d.classList.contains('arm')){
+    saveJobs(loadJobs().filter(j=>j.id!==d.dataset.id)); if(state&&state.id===d.dataset.id)state=null;
+    refreshStart(); toast('Usunięto'); return;
+  }
+  d.classList.add('arm'); d.textContent='Na pewno?';
+  clearTimeout(armTimer); armTimer=setTimeout(()=>{d.classList.remove('arm');d.textContent='Usuń'},3000);
+});
+$('startFields').innerHTML=fieldsHTML('n-',false); bindForm('n-');
+$('startForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const r=readForm('n-',true);
+  if(r.err){$('n-err').textContent=r.err;return}
+  $('n-err').textContent='';
+  state=newState(r.address,null,r.codes,r.factors,r.heights); undo=[]; active=0; go('liczenie');
+});
+
+/* liczenie */
+let wl=null;
+async function wake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible'&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){wl=null}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('v-count').hidden)wake()});
+
+function renderCount(){
+  $('c-addr').innerHTML=esc(state.address||'Bez adresu')+`<small>${heightInfo(state)}</small>`;
+  renderTabs(); buildRows(); refreshSummary();
+}
+function tabLabel(s){return (s.height>0?'H '+hm(s.height)+' · ':'')+slotTotals(state,s).n+' szt.'}
+function renderTabs(){
+  $('c-tabs').innerHTML=state.slots.map((s,i)=>`<button type="button" role="tab" aria-selected="${i===active}" class="tab${i===active?' on':''}" data-i="${i}"><b>${esc(s.code)}</b><small id="tb${i}">${tabLabel(s)}</small></button>`).join('');
+}
+$('c-tabs').addEventListener('click',e=>{
+  const b=e.target.closest('.tab'); if(!b)return;
+  active=+b.dataset.i; renderTabs(); refreshRows(); refreshSummary(); buzz(8);
+});
+function buildRows(){
+  const list=$('c-list');
+  list.innerHTML=CLASSES.map(([lo,hi,mid])=>`<div class="row" data-m="${mid}"><div class="d"><b>${mid}</b><small>${rng(lo,hi)}</small></div><button type="button" class="b minus" data-d="-1" aria-label="Odejmij drzewo, pierśnica ${mid}">−</button><output class="n"></output><button type="button" class="b plus" data-d="1" aria-label="Dodaj drzewo, pierśnica ${mid}">+</button><output class="m"></output></div>`).join('');
+  refs=[...list.children].map(r=>({row:r,n:r.querySelector('.n'),m:r.querySelector('.m')}));
+  refreshRows();
+}
+function setRow(i,s){
+  const mid=CLASSES[i][2], k=s.counts[mid]||0, r=refs[i];
+  r.n.textContent=k; r.m.textContent=k?fm2(classVol(state,s,mid)):'0'; r.row.classList.toggle('has',k>0);
+}
+function refreshRows(){const s=state.slots[active];CLASSES.forEach((c,i)=>setRow(i,s))}
+function refreshSummary(){
+  const s=state.slots[active], t=slotTotals(state,s); let n=0,v=0;
+  state.slots.forEach((x,i)=>{const tt2=slotTotals(state,x);n+=tt2.n;v+=tt2.v;const el=$('tb'+i);if(el)el.textContent=tabLabel(x)});
+  $('c-slot').innerHTML=`${esc(s.code)} <b>${t.n}</b> szt. · <b>${fm(t.v)}</b> m³`;
+  $('c-all').innerHTML=`Razem <b>${n}</b> szt. · <b>${fm(v)}</b> m³`;
+}
+function bump(si,mid,d,isUndo){
+  const s=state.slots[si], cur=s.counts[mid]||0, nx=Math.max(0,cur+d);
+  if(nx===cur){buzz(30);return}
+  if(nx)s.counts[mid]=nx; else delete s.counts[mid];
+  trimSingles(s,mid);
+  if(!isUndo){undo.push([si,mid,nx-cur]);if(undo.length>300)undo.shift()}
+  if(si===active)setRow(CLASSES.findIndex(c=>c[2]===mid),s);
+  refreshSummary(); persist(); buzz(10);
+}
+$('c-list').addEventListener('click',e=>{
+  const b=e.target.closest('button.b'); if(!b)return;
+  bump(active,+b.closest('.row').dataset.m,+b.dataset.d);
+});
+$('c-undo').addEventListener('click',()=>{
+  const u=undo.pop(); if(!u){toast('Nie ma czego cofać');return}
+  if(u[0]!==active){active=u[0];renderTabs();refreshRows()}
+  bump(u[0],u[1],-u[2],true); toast('Cofnięto');
+});
+function saveNow(){persist(true);toast('Zapisano w pamięci telefonu')}
+$('c-save').addEventListener('click',saveNow);
+$('t-save').addEventListener('click',saveNow);
+$('c-back').addEventListener('click',()=>{persist();state=null;go('start')});
+$('c-table').addEventListener('click',()=>go('tabela'));
+$('t-back').addEventListener('click',()=>go('liczenie'));
+
+/* ustawienia */
+$('c-set').addEventListener('click',()=>{
+  sheetOpen(`<h2>Dane wydzielenia</h2>${fieldsHTML('s-',true)}<p class="hint">Masa 1 szt. = π/4 · d² · H · f, gdzie d to pierśnica środka klasy, a H to wysokość gatunku. Współczynnik f jest orientacyjny. Wartości z własnych tablic wpisz w tabeli.</p><div class="actions"><button class="cta" id="s-ok" type="button">Gotowe</button><button class="btn" id="s-cancel" type="button">Anuluj</button></div>`);
+  fillForm('s-',{address:state.address,height:state.height,codes:state.slots.map(s=>s.code),factors:state.slots.map(s=>s.factor),heights:state.slots.map(s=>s.height>0?s.height:state.height)});
+  bindForm('s-');
+  $('s-cancel').addEventListener('click',sheetClose);
+  $('s-ok').addEventListener('click',()=>{
+    const r=readForm('s-',false);
+    if(r.err){$('s-err').textContent=r.err;return}
+    state.address=r.address; state.height=null;
+    state.slots.forEach((s,i)=>{s.code=r.codes[i];s.factor=r.factors[i];s.height=r.heights[i]});
+    persist(); sheetClose(); renderCount(); toast('Zapisano dane');
+  });
+});
+
+/* tabela */
+function renderTable(){
+  const S=state.slots, w=$('t-wrap'), sl=w.scrollLeft, st=w.scrollTop;
+  $('t-addr').innerHTML=esc(state.address||'Bez adresu')+`<small>${heightInfo(state)}</small>`;
+  let h='<table class="grid"><thead><tr><th colspan="2" class="s1">Pierśnica [cm]</th>';
+  S.forEach(s=>{h+=`<th colspan="3" class="g">${esc(s.code)}</th>`});
+  h+='<th colspan="2" class="g">Razem</th></tr><tr><th class="s1">od–do</th><th class="s2">śr.</th>';
+  S.forEach(()=>{h+='<th class="g">szt.</th><th>m³/szt.</th><th>suma m³</th>'});
+  h+='<th class="g">szt.</th><th>m³</th></tr></thead><tbody>';
+  CLASSES.forEach(([lo,hi,mid])=>{
+    h+=`<tr data-m="${mid}"><td class="s1">${rng(lo,hi)}</td><td class="s2">${mid}</td>`;
+    S.forEach((s,i)=>{
+      const k=s.counts[mid]||0, ov=typeof s.mass[mid]==='number';
+      h+=`<td class="g"><input class="cell" data-k="n" data-s="${i}" data-m="${mid}" inputmode="numeric" value="${k||''}" aria-label="${esc(s.code)}, szt., pierśnica ${mid}"></td>`
+       +`<td><input class="cell${ov?' ov':''}" data-k="m" data-s="${i}" data-m="${mid}" inputmode="decimal" value="${fm(perTree(state,s,mid))}" aria-label="${esc(s.code)}, m³ na sztukę, pierśnica ${mid}"></td>`
+       +`<td class="num" data-id="sum-${i}-${mid}"></td>`;
+    });
+    h+=`<td class="num tot g" data-id="rn-${mid}"></td><td class="num tot" data-id="rv-${mid}"></td></tr>`;
+  });
+  h+='</tbody><tfoot><tr><td class="s1">Razem</td><td class="s2"></td>';
+  S.forEach((s,i)=>{h+=`<td class="num g" data-id="fn-${i}"></td><td></td><td class="num" data-id="fv-${i}"></td>`});
+  h+='<td class="num g" data-id="ftn"></td><td class="num" data-id="ftv"></td></tr></tfoot></table>';
+  w.innerHTML=h; calcTable(); w.scrollLeft=sl; w.scrollTop=st;
+}
+function setT(id,t){const e=$('t-wrap').querySelector('[data-id="'+id+'"]');if(e)e.textContent=t}
+function calcTable(){
+  const S=state.slots, f=S.map(()=>({n:0,v:0})); let tn=0,tv=0;
+  CLASSES.forEach(([lo,hi,mid])=>{
+    let rn=0,rv=0;
+    S.forEach((s,i)=>{const k=s.counts[mid]||0, v=classVol(state,s,mid);rn+=k;rv+=v;f[i].n+=k;f[i].v+=v;setT(`sum-${i}-${mid}`,k?fm(v)+(singlesIn(s,mid)?' *':''):'')});
+    setT('rn-'+mid,rn||''); setT('rv-'+mid,rn?fm(rv):'');
+    const tr=$('t-wrap').querySelector(`tr[data-m="${mid}"]`); if(tr)tr.classList.toggle('z',!rn);
+    tn+=rn; tv+=rv;
+  });
+  S.forEach((s,i)=>{setT('fn-'+i,f[i].n||'');setT('fv-'+i,f[i].n?fm(f[i].v):'')});
+  setT('ftn',tn||''); setT('ftv',tn?fm(tv):'');
+}
+$('t-wrap').addEventListener('change',e=>{
+  const t=e.target; if(!t.matches||!t.matches('input.cell'))return;
+  const s=state.slots[+t.dataset.s], mid=+t.dataset.m, raw=t.value.trim().replace(',','.');
+  if(t.dataset.k==='n'){
+    const v=raw===''?0:Math.round(parseFloat(raw));
+    if(isNaN(v)||v<0){t.value=s.counts[mid]||'';return}
+    if(v)s.counts[mid]=v; else delete s.counts[mid];
+    trimSingles(s,mid);
+    t.value=v||'';
+  }else{
+    if(raw===''){delete s.mass[mid];t.classList.remove('ov');t.value=fm(perTree(state,s,mid))}
+    else{
+      const v=parseFloat(raw);
+      if(isNaN(v)||v<0){t.value=fm(perTree(state,s,mid));return}
+      s.mass[mid]=v; t.classList.add('ov'); t.value=fm(v);
+    }
+  }
+  calcTable(); persist(true);
+});
+
+/* drzewa z własną wysokością */
+function openSingles(){
+  const S=state.slots;
+  const optSp=S.map((s,i)=>`<option value="${i}">${esc(s.code)}</option>`).join('');
+  const optM=CLASSES.map(([lo,hi,mid])=>`<option value="${mid}"${mid===37?' selected':''}>${mid} cm (${rng(lo,hi)})</option>`).join('');
+  sheetOpen(`<h2>Drzewo z własną wysokością</h2><p class="hint">Drzewo zostanie dodane do liczby sztuk w wybranej klasie i policzone z podaną wysokością. Pozostałe drzewa tej klasy liczą się z wysokością gatunku.</p>
+  <label class="fld" style="margin-top:12px"><span>Gatunek</span><select id="g-sp">${optSp}</select></label>
+  <label class="fld"><span>Pierśnica [cm]</span><select id="g-m">${optM}</select></label>
+  <label class="fld"><span>Wysokość drzewa [m]</span><input id="g-h" inputmode="decimal" placeholder="np. 31"></label>
+  <p class="err" id="g-err" role="alert"></p>
+  <div class="actions"><button class="cta" id="g-add" type="button">Dodaj drzewo</button><button class="btn" id="g-close" type="button">Gotowe</button></div>
+  <h2 style="font-size:20px;margin-top:8px">Dodane drzewa</h2><ul class="jobs" id="g-list"></ul>`);
+  const list=()=>{
+    const items=[];
+    S.forEach((s,si)=>(s.singles||[]).forEach((x,i)=>{if((s.counts[x.mid]||0)>0)items.push({s,si,i,x})}));
+    $('g-list').innerHTML=items.length?items.map(o=>`<li class="job"><div class="open" style="cursor:default"><b>${esc(o.s.code)} · ${o.x.mid} cm · H ${hm(o.x.h)} m</b><small>${fm(treeVol(o.s,o.x.mid,o.x.h))} m³</small></div><button type="button" class="del" data-si="${o.si}" data-i="${o.i}">Usuń</button></li>`).join(''):'<li class="note">Jeszcze nie dodano żadnego drzewa.</li>';
+  };
+  $('g-add').addEventListener('click',()=>{
+    const si=+$('g-sp').value, mid=+$('g-m').value, h=parseFloat($('g-h').value.trim().replace(',','.'));
+    if(!(h>=3&&h<=60)){$('g-err').textContent='Wysokość podaj w metrach, od 3 do 60.';return}
+    $('g-err').textContent='';
+    const s=S[si]; (s.singles=s.singles||[]).push({mid,h}); s.counts[mid]=(s.counts[mid]||0)+1;
+    persist(true); renderTable(); list(); $('g-h').value=''; toast('Dodano drzewo');
+  });
+  $('g-list').addEventListener('click',e=>{
+    const d=e.target.closest('.del'); if(!d)return;
+    if(!d.classList.contains('arm')){d.classList.add('arm');d.textContent='Na pewno?';setTimeout(()=>{d.classList.remove('arm');d.textContent='Usuń'},3000);return}
+    const s=S[+d.dataset.si], x=s.singles.splice(+d.dataset.i,1)[0];
+    const k=(s.counts[x.mid]||0)-1; if(k>0)s.counts[x.mid]=k; else delete s.counts[x.mid];
+    persist(true); renderTable(); list(); toast('Usunięto drzewo');
+  });
+  $('g-close').addEventListener('click',sheetClose);
+  list();
+}
+$('t-single').addEventListener('click',openSingles);
+
+/* CSV */
+function q(v){v=String(v);return /[;"\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
+function buildCSV(st){
+  const L=[], row=a=>L.push(a.map(q).join(';'));
+  row(['Brakarz+ – szacunek brakarski']);
+  row(['Autor aplikacji','Radosław Tkaczyk']);
+  row(['Adres wydzielenia',st.address]);
+  st.slots.forEach(s=>row(['Wysokość gatunku '+s.code+' [m]',hm(s.height>0?s.height:(st.height||''))]));
+  row(['Data zapisu',dateStr(st.updated)]);
+  row(['Masa 1 szt. = pi/4 * d^2 * H * f; wartości poprawione ręcznie nadpisują wzór']);
+  row([]);
+  const head=['Pierśnica od [cm]','Pierśnica do [cm]','Pierśnica średnio [cm]'];
+  st.slots.forEach(s=>head.push(s.code+' szt.',s.code+' m3/szt.',s.code+' suma m3'));
+  head.push('Razem szt.','Razem m3'); row(head);
+  const f=st.slots.map(()=>({n:0,v:0})); let tn=0,tv=0;
+  CLASSES.forEach(([lo,hi,mid])=>{
+    const r=[lo,String(hi).replace('.',','),mid]; let rn=0,rv=0;
+    st.slots.forEach((s,i)=>{const k=s.counts[mid]||0,pt=perTree(st,s,mid),v=classVol(st,s,mid);rn+=k;rv+=v;f[i].n+=k;f[i].v+=v;r.push(k,fm(pt),fm(v))});
+    r.push(rn,fm(rv)); tn+=rn; tv+=rv; row(r);
+  });
+  const r=['Razem','','']; st.slots.forEach((s,i)=>r.push(f[i].n,'',fm(f[i].v))); r.push(tn,fm(tv)); row(r);
+  const sg=[]; st.slots.forEach(s=>(s.singles||[]).forEach(x=>{if(s.counts[x.mid])sg.push([s.code,x.mid,hm(x.h),fm(treeVol(s,x.mid,x.h))])}));
+  if(sg.length){row([]);row(['Drzewa z własną wysokością (wliczone w tabelę powyżej)']);row(['Gatunek','Pierśnica średnio [cm]','Wysokość [m]','Masa [m3]']);sg.forEach(a=>row(a));}
+  return L.join('\r\n');
+}
+function fileName(ext){
+  ext=ext||'csv';
+  const d=new Date(), p=n=>String(n).padStart(2,'0');
+  const slug=(state.address||'').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^_+|_+$/g,'')||'szacunek';
+  return `Brakarz_${slug}_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.${ext}`;
+}
+/* XLSX */
+const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+function crc32(b){let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=CRCT[(c^b[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0}
+function colName(n){let s='';n++;while(n>0){const m=(n-1)%26;s=String.fromCharCode(65+m)+s;n=Math.floor((n-1)/26)}return s}
+function xmlEsc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]))}
+function sheetXML(rows,widths){
+  let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>';
+  rows.forEach((r,ri)=>{
+    x+=`<row r="${ri+1}">`;
+    r.forEach((c,ci)=>{
+      if(c===''||c===null||c===undefined)return;
+      let v=c,s=0; if(typeof c==='object'){v=c.v;s=c.s||0}
+      if(v===''||v===null||v===undefined)return;
+      const ref=colName(ci)+(ri+1);
+      x+=typeof v==='number'?`<c r="${ref}" s="${s}"><v>${v}</v></c>`:`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xmlEsc(v)}</t></is></c>`;
+    });
+    x+='</row>';
+  });
+  return x+'</sheetData></worksheet>';
+}
+const STYLES_XML='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="0.000"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/></cellXfs></styleSheet>';
+function zipStore(files){
+  const enc=new TextEncoder(), parts=[], cd=[]; let off=0;
+  const u16=v=>[v&255,(v>>>8)&255], u32=v=>[v&255,(v>>>8)&255,(v>>>16)&255,(v>>>24)&255];
+  files.forEach(f=>{
+    const nm=enc.encode(f.name), crc=crc32(f.data), sz=f.data.length;
+    const lh=new Uint8Array([0x50,0x4b,3,4,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(sz),...u32(sz),...u16(nm.length),...u16(0)]);
+    parts.push(lh,nm,f.data);
+    const ch=new Uint8Array([0x50,0x4b,1,2,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0x21),...u32(crc),...u32(sz),...u32(sz),...u16(nm.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(off)]);
+    cd.push(ch,nm); off+=lh.length+nm.length+sz;
+  });
+  const cdSize=cd.reduce((a,p)=>a+p.length,0);
+  const end=new Uint8Array([0x50,0x4b,5,6,...u16(0),...u16(0),...u16(files.length),...u16(files.length),...u32(cdSize),...u32(off),...u16(0)]);
+  return new Blob([...parts,...cd,end],{type:XLSX_MIME});
+}
+function xlsxBlob(rows,widths){
+  const enc=new TextEncoder(), T=s=>enc.encode(s), H='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zipStore([
+    {name:'[Content_Types].xml',data:T(H+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>')},
+    {name:'_rels/.rels',data:T(H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>')},
+    {name:'xl/workbook.xml',data:T(H+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Szacunek" sheetId="1" r:id="rId1"/></sheets></workbook>')},
+    {name:'xl/_rels/workbook.xml.rels',data:T(H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')},
+    {name:'xl/styles.xml',data:T(STYLES_XML)},
+    {name:'xl/worksheets/sheet1.xml',data:T(sheetXML(rows,widths))}
+  ]);
+}
+/* /XLSX */
+function xlsxWidths(){return [16,16,20].concat(state.slots.flatMap(()=>[9,11,12])).concat([11,11])}
+function xlsxRows(st){
+  const rd=v=>Math.round(v*1e5)/1e5;
+  const B=v=>({v,s:1}), N=v=>({v:rd(v),s:2}), NB=v=>({v:rd(v),s:3});
+  const R=[];
+  R.push([B('Brakarz+ – szacunek brakarski')]);
+  R.push(['Autor aplikacji','Radosław Tkaczyk']);
+  R.push(['Adres wydzielenia',st.address]);
+  st.slots.forEach(s=>R.push(['Wysokość gatunku '+s.code+' [m]',s.height>0?s.height:(st.height||'')]));
+  R.push(['Data zapisu',dateStr(st.updated)]);
+  R.push(['Masa 1 szt. = π/4 · d² · H · f; wartości poprawione ręcznie nadpisują wzór']);
+  R.push([]);
+  const h1=['Pierśnica od [cm]','Pierśnica do [cm]','Pierśnica średnio [cm]'];
+  st.slots.forEach(s=>h1.push(s.code+' szt.',s.code+' m³/szt.',s.code+' suma m³'));
+  h1.push('Razem szt.','Razem m³'); R.push(h1.map(B));
+  const f=st.slots.map(()=>({n:0,v:0})); let tn=0,tv=0;
+  CLASSES.forEach(([lo,hi,mid])=>{
+    const r=[lo,hi,mid]; let rn=0,rv=0;
+    st.slots.forEach((s,i)=>{const k=s.counts[mid]||0,pt=perTree(st,s,mid),v=classVol(st,s,mid);rn+=k;rv+=v;f[i].n+=k;f[i].v+=v;r.push(k||'',N(pt),k?N(v):'')});
+    r.push(rn||'',rn?N(rv):''); tn+=rn; tv+=rv; R.push(r);
+  });
+  const t=[B('Razem'),'','']; st.slots.forEach((s,i)=>t.push(B(f[i].n),'',NB(f[i].v))); t.push(B(tn),NB(tv)); R.push(t);
+  const sg=[]; st.slots.forEach(s=>(s.singles||[]).forEach(x=>{if(s.counts[x.mid])sg.push([s.code,x.mid,x.h,N(treeVol(s,x.mid,x.h))])}));
+  if(sg.length){R.push([]);R.push([B('Drzewa z własną wysokością (wliczone w tabelę powyżej)')]);R.push(['Gatunek','Pierśnica średnio [cm]','Wysokość [m]','Masa [m³]'].map(B));sg.forEach(a=>R.push(a))}
+  return R;
+}
+function saveBlob(blob,name){
+  const url=URL.createObjectURL(blob), a=document.createElement('a');
+  a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),4000);
+}
+
+/* eksport i e-mail */
+const LS_MAIL='brakarz.mail.v1';
+const okMail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
+$('t-export').addEventListener('click',()=>{
+  persist(true);
+  const csv=buildCSV(state);
+  sheetOpen(`<h2>Eksport</h2><p class="hint">Excel (.xlsx) ma liczby w komórkach, więc da się je od razu sumować. CSV ma średnik jako separator i przecinek dziesiętny.</p>
+  <label class="fld" style="margin-top:12px"><span>E-mail odbiorcy</span><input id="x-mail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="np. nazwa@adres.pl"></label>
+  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button><button class="btn" id="x-send" type="button">Wyślij e-mailem</button></div>
+  <div class="actions"><button class="btn" id="x-dl" type="button">Pobierz CSV</button><button class="btn" id="x-cp" type="button">Kopiuj CSV</button></div>
+  <details><summary>Tekst CSV</summary><textarea id="x-ta" readonly rows="8" aria-label="Zawartość CSV"></textarea></details>
+  <button class="btn" id="x-close" type="button" style="width:100%">Zamknij</button>`);
+  $('x-ta').value=csv; $('x-mail').value=lsGet(LS_MAIL)||'';
+  $('x-close').addEventListener('click',sheetClose);
+  $('x-xl').addEventListener('click',()=>{
+    try{saveBlob(xlsxBlob(xlsxRows(state),xlsxWidths()),fileName('xlsx')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Wyślij e-mailem”.')}
+    catch(err){toast('Nie udało się przygotować pliku Excel')}
+  });
+  $('x-dl').addEventListener('click',()=>{
+    try{saveBlob(new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),fileName('csv')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Kopiuj CSV”.')}
+    catch(err){toast('Pobieranie niedostępne. Użyj „Kopiuj CSV”.')}
+  });
+  $('x-cp').addEventListener('click',()=>{
+    const ta=$('x-ta');
+    const fallback=()=>{ta.focus();ta.select();let ok=false;try{ok=document.execCommand('copy')}catch(e){}toast(ok?'Skopiowano CSV':'Zaznacz tekst i skopiuj ręcznie')};
+    try{navigator.clipboard.writeText(csv).then(()=>toast('Skopiowano CSV'),fallback)}catch(err){fallback()}
+  });
+  $('x-send').addEventListener('click',async()=>{
+    const to=$('x-mail').value.trim();
+    if(to&&!okMail(to)){toast('Sprawdź adres e-mail');return}
+    if(to)lsSet(LS_MAIL,to);
+    const t=jobTotals(state), subject='Brakarz+ '+(state.address||'szacunek');
+    const text='Szacunek brakarski\nWydzielenie: '+(state.address||'-')+'\n'+state.slots.map(s=>{const x=slotTotals(state,s);return s.code+': '+x.n+' szt., '+fm(x.v)+' m³'}).join('\n')+'\nRazem: '+t.n+' szt., '+fm(t.v)+' m³\nAutor aplikacji: Radosław Tkaczyk';
+    try{
+      const file=new File([xlsxBlob(xlsxRows(state),xlsxWidths())],fileName('xlsx'),{type:XLSX_MIME});
+      if(navigator.canShare&&navigator.canShare({files:[file]})){
+        if(to&&navigator.clipboard)navigator.clipboard.writeText(to).catch(()=>{});
+        toast(to?'Adres skopiowany. W programie pocztowym wklej go w polu „Do”.':'Wybierz program pocztowy.');
+        await navigator.share({files:[file],title:subject,text});
+        return;
+      }
+    }catch(err){if(err&&err.name==='AbortError')return}
+    toast('Otwieram pocztę. Plik Excel pobierz osobno i dołącz ręcznie.');
+    location.href='mailto:'+to+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(text+'\n\n(Plik Excel dołącz ręcznie.)');
+  });
+});
+
+/* las na ekranie startowym */
+function spruce(x,base,h){
+  const top=base-h, L=[], R=[];
+  for(let i=0;i<4;i++){
+    const yb=top+h*(0.30+0.21*i), hw=h*0.22*(0.45+0.55*i/3);
+    L.push([x-hw,yb]); R.push([x+hw,yb]);
+    if(i<3){L.push([x-hw*0.4,yb]);R.push([x+hw*0.4,yb])}
+  }
+  const yb3=top+h*0.93, pts=[[x,top]].concat(L,[[x-2,yb3],[x-2.5,base],[x+2.5,base],[x+2,yb3]],R.reverse());
+  return 'M'+pts.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L')+'Z';
+}
+function buildForest(){
+  const W=1200,H=320; let seed=11; const rnd=()=>{seed=(seed*16807)%2147483647;return (seed-1)/2147483646};
+  let out='<circle class="sun" cx="880" cy="190" r="74"/>';
+  [['far',30,70,125],['mid',18,115,190],['near',10,175,295]].forEach(([cls,n,a,b])=>{
+    let d=''; for(let i=0;i<n;i++){d+=spruce((i+rnd()*0.8)*(W/n)+10,H,a+rnd()*(b-a))}
+    out+=`<path class="${cls}" d="${d}"/>`;
+  });
+  $('forest').innerHTML=out;
+}
+buildForest();
+route();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)&&document.querySelector('link[rel=manifest]')){
+  try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+}
+})();
+</script>
+</body></html>
