@@ -77,6 +77,8 @@ fieldset.species{border:0;margin:0 0 4px;padding:0}
 .spg{margin-bottom:12px}
 .sp{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .sp.sub{padding-left:36px;margin-bottom:0}
+.sp.sub.off{opacity:.45}
+.mini input:disabled{background:transparent}
 .sp select{flex:1 1 auto;min-width:0}
 .sp .custom{flex:0 0 84px;width:84px}
 .chip{flex:0 0 28px;height:28px;border-radius:50%;background:var(--primary);color:var(--on-primary);display:grid;place-items:center;font:700 16px var(--font-display)}
@@ -116,10 +118,15 @@ fieldset.species{border:0;margin:0 0 4px;padding:0}
 .strip b{font-weight:700;font-size:20px}
 #c-slot{background:var(--blaze);color:var(--on-blaze)}
 #c-all{background:var(--surface2);border:1px solid var(--line)}
-.heads,.row{display:grid;grid-template-columns:54px 1fr 52px 1fr 58px;gap:6px;align-items:center}
+.heads,.row{display:grid;grid-template-columns:50px 1fr 44px 1fr 40px 54px;gap:6px;align-items:center}
 .heads{margin-top:8px;font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-.heads span:nth-child(3),.heads span:nth-child(5){text-align:center}
-.list{padding-bottom:110px}
+.heads span:nth-child(3),.heads span:nth-child(6){text-align:center}
+.pages{display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;padding-bottom:110px}
+.pages::-webkit-scrollbar{display:none}
+.page{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+.hb{height:54px;border:1.5px solid var(--line);border-radius:10px;background:var(--surface);font:italic 700 22px var(--font-display);cursor:pointer;touch-action:manipulation;padding:0}
+.row.arm .hb{background:var(--blaze);color:var(--on-blaze);border-color:var(--blaze)}
+.row.arm .b.plus{background:var(--blaze);color:var(--on-blaze)}
 .row{padding:5px 0;border-bottom:1px solid var(--line)}
 .row.has{background:var(--row-on)}
 .row .d{text-align:center;line-height:1}
@@ -209,9 +216,9 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;background
       </div>
       <div class="tabs" id="c-tabs" role="tablist" aria-label="Gatunki"></div>
       <div class="strip"><div id="c-slot"></div><div id="c-all"></div></div>
-      <div class="heads"><span>Pierśn.</span><span></span><span>Szt.</span><span></span><span>m³</span></div>
+      <div class="heads"><span>Pierśn.</span><span></span><span>Szt.</span><span></span><span></span><span>m³</span></div>
     </div></div>
-    <div class="wrap"><div class="list" id="c-list"></div></div>
+    <div class="wrap"><div class="pages" id="c-list"></div></div>
     <div class="dock"><div class="wrap dockin">
       <button class="btn" id="c-undo" type="button">Cofnij</button>
       <button class="btn" id="c-save" type="button">Zapisz</button>
@@ -226,7 +233,6 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;background
         <h2 class="addr" id="t-addr"></h2>
       </div>
       <p class="hint">Szt. i m³/szt. można poprawić w komórkach. Puste pole m³/szt. wraca do wartości obliczonej. Gwiazdka (*) oznacza klasę z drzewami o własnej wysokości.</p>
-      <button class="btn" id="t-single" type="button" style="margin-top:8px">+ Drzewo z własną wysokością</button>
       <div class="tw" id="t-wrap"></div>
     </div>
     <div class="dock"><div class="wrap wide dockin">
@@ -264,7 +270,7 @@ function saveJobs(a){lsSet(LS_JOBS,JSON.stringify(a))}
 let state=null, active=0, undo=[], refs=[];
 function newState(address,height,codes,factors,heights){
   return {id:'j'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),address,height,created:Date.now(),updated:Date.now(),
-    slots:codes.map((c,i)=>({code:c,factor:factors?factors[i]:0.45,height:heights&&heights[i]>0?heights[i]:null,counts:{},mass:{}}))};
+    slots:codes.map((c,i)=>c?{code:c,pos:i,factor:factors?factors[i]:0.45,height:heights&&heights[i]>0?heights[i]:null,counts:{},mass:{}}:null).filter(Boolean)};
 }
 function perTree(st,slot,mid){
   const ov=slot.mass[mid]; if(typeof ov==='number')return ov;
@@ -290,6 +296,7 @@ function slotTotals(st,slot){
   return {n,v};
 }
 function jobTotals(st){let n=0,v=0;st.slots.forEach(s=>{const t=slotTotals(st,s);n+=t.n;v+=t.v});return {n,v}}
+function slotAtPos(st,i){return st.slots.find((s,idx)=>(s.pos!==undefined?s.pos:idx)===i)}
 function heightInfo(st){return st.slots.map(s=>esc(s.code)+' H '+hm(s.height>0?s.height:(st.height||'?'))+' m').join(' · ')}
 function hasData(st){return st.slots.some(s=>Object.values(s.counts).some(v=>v>0)||Object.keys(s.mass).length>0)}
 function persist(force){
@@ -311,19 +318,34 @@ $('sheet').addEventListener('click',e=>{if(e.target===$('sheet'))sheetClose()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('sheet').hidden)sheetClose()});
 
 /* formularz danych (start i ustawienia) */
-const OPT=SPECIES.map(s=>`<option value="${s[0]}">${s[0]} · ${s[1]}</option>`).join('')+'<option value="__x">Inny gatunek…</option>';
+const OPT='<option value="__none">Brak</option>'+SPECIES.map(s=>`<option value="${s[0]}">${s[0]} · ${s[1]}</option>`).join('')+'<option value="__x">Inny gatunek…</option>';
 function fieldsHTML(p,withF){
   let sp='';
   for(let i=0;i<3;i++){
     sp+=`<div class="spg"><div class="sp"><span class="chip" aria-hidden="true">${i+1}</span><select id="${p}sp${i}" aria-label="Gatunek ${i+1}">${OPT}</select><input id="${p}x${i}" class="custom" maxlength="6" placeholder="kod" hidden aria-label="Kod gatunku ${i+1}"></div><div class="sp sub"><label class="mini"><span>H [m]</span><input id="${p}hh${i}" inputmode="decimal" placeholder="np. 24" aria-label="Wysokość gatunku ${i+1}"></label>${withF?`<label class="mini"><span>f</span><input id="${p}f${i}" inputmode="decimal" aria-label="Współczynnik kształtu, gatunek ${i+1}"></label>`:''}</div></div>`;
   }
-  return `<label class="fld"><span>Adres wydzielenia</span><input id="${p}addr" autocomplete="off" autocapitalize="off" placeholder="np. 07-12-1-11-123-b-00"></label>
+  return `<label class="fld"><span>Adres wydzielenia</span><input id="${p}addr" autocomplete="off" autocapitalize="off" placeholder="np. 04-21-1-123-b-00"></label>
   <fieldset class="species"><legend>Gatunki i ich wysokości na powierzchni</legend>${sp}</fieldset>
   <p class="err" id="${p}err" role="alert"></p>`;
 }
+function syncSlot(p,i){
+  const v=$(p+'sp'+i).value, none=v==='__none';
+  $(p+'x'+i).hidden=v!=='__x';
+  const hh=$(p+'hh'+i), f=$(p+'f'+i);
+  hh.disabled=none; if(none)hh.value='';
+  if(f)f.disabled=none;
+  hh.closest('.sp').classList.toggle('off',none);
+}
+function dashFix(v,atEnd){v=v.replace(/-{2,}/g,'-');if(atEnd&&(/^\d{2}$/.test(v)||/^\d{2}-\d{2}$/.test(v)||/^\d{2}-\d{2}-\d$/.test(v)))v+='-';return v}
 function bindForm(p){
+  const ad=$(p+'addr');
+  ad.addEventListener('input',e=>{
+    if(e.inputType&&e.inputType.indexOf('delete')===0)return;
+    const v=dashFix(ad.value,ad.selectionStart===ad.value.length);
+    if(v!==ad.value)ad.value=v;
+  });
   for(let i=0;i<3;i++){
-    $(p+'sp'+i).addEventListener('change',e=>{const x=$(p+'x'+i);x.hidden=e.target.value!=='__x';if(!x.hidden)x.focus()});
+    $(p+'sp'+i).addEventListener('change',()=>{syncSlot(p,i);const x=$(p+'x'+i);if(!x.hidden)x.focus()});
   }
 }
 function fillForm(p,v){
@@ -331,10 +353,12 @@ function fillForm(p,v){
   /* wysokości wpisuje się przy gatunkach */
   for(let i=0;i<3;i++){
     const known=SPECIES.some(s=>s[0]===v.codes[i]);
-    $(p+'sp'+i).value=known?v.codes[i]:'__x';
-    const x=$(p+'x'+i); x.hidden=known; x.value=known?'':v.codes[i];
+    const none=!v.codes[i];
+    $(p+'sp'+i).value=none?'__none':(known?v.codes[i]:'__x');
+    const x=$(p+'x'+i); x.hidden=none||known; x.value=(none||known)?'':v.codes[i];
     const hh=$(p+'hh'+i); if(hh)hh.value=v.heights&&v.heights[i]>0?hm(v.heights[i]):'';
     const f=$(p+'f'+i); if(f)f.value=String(v.factors[i]).replace('.',',');
+    syncSlot(p,i);
   }
 }
 function readForm(p,needAddr){
@@ -343,7 +367,9 @@ function readForm(p,needAddr){
   if(needAddr&&!address)return {err:'Wpisz adres wydzielenia.'};
   const codes=[],factors=[],heights=[];
   for(let i=0;i<3;i++){
-    let c=$(p+'sp'+i).value; if(c==='__x')c=$(p+'x'+i).value.trim();
+    let c=$(p+'sp'+i).value;
+    if(c==='__none'){codes.push(null);heights.push(null);factors.push(0.45);continue}
+    if(c==='__x')c=$(p+'x'+i).value.trim();
     if(!c)return {err:'Wpisz kod gatunku '+(i+1)+'.'};
     codes.push(c);
     const hs=$(p+'hh'+i).value.trim().replace(',','.'); let hv=null;
@@ -353,7 +379,9 @@ function readForm(p,needAddr){
     if(f){fv=parseFloat(f.value.replace(',','.')); if(!(fv>=0.2&&fv<=0.9))return {err:'Współczynnik kształtu f ma być między 0,2 a 0,9.'};}
     factors.push(fv);
   }
-  if(new Set(codes.map(c=>c.toLowerCase())).size<3)return {err:'Każdy gatunek wybierz tylko raz.'};
+  const act=codes.filter(Boolean);
+  if(!act.length)return {err:'Wybierz przynajmniej jeden gatunek.'};
+  if(new Set(act.map(c=>c.toLowerCase())).size<act.length)return {err:'Każdy gatunek wybierz tylko raz.'};
   return {address,codes,factors,heights};
 }
 
@@ -389,7 +417,7 @@ function refreshStart(){
   $('savedCard').hidden=rest.length===0;
   $('savedList').innerHTML=rest.map(jobItem).join('');
   const last=jobs[0];
-  fillForm('n-',{address:'',height:'',codes:last?last.slots.map(s=>s.code):['So','Św','Md'],factors:[.45,.45,.45],heights:[null,null,null]});
+  fillForm('n-',{address:'',height:'',codes:last?[0,1,2].map(i=>{const s=slotAtPos(last,i);return s?s.code:null}):['So','Św','Md'],factors:[.45,.45,.45],heights:[null,null,null]});
   $('n-err').textContent='';
 }
 function openJob(id){
@@ -421,31 +449,47 @@ let wl=null;
 async function wake(){try{if('wakeLock' in navigator&&document.visibilityState==='visible'&&!wl){wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>{wl=null})}}catch(e){wl=null}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('v-count').hidden)wake()});
 
+let armed=null, pageT=0;
 function renderCount(){
   $('c-addr').innerHTML=esc(state.address||'Bez adresu')+`<small>${heightInfo(state)}</small>`;
-  renderTabs(); buildRows(); refreshSummary();
+  if(active>=state.slots.length)active=0;
+  armed=null;
+  buildPages(); renderTabs(); refreshSummary();
+  const pg=$('c-list'); requestAnimationFrame(()=>{pg.scrollLeft=active*pg.clientWidth});
 }
 function tabLabel(s){return (s.height>0?'H '+hm(s.height)+' · ':'')+slotTotals(state,s).n+' szt.'}
 function renderTabs(){
   $('c-tabs').innerHTML=state.slots.map((s,i)=>`<button type="button" role="tab" aria-selected="${i===active}" class="tab${i===active?' on':''}" data-i="${i}"><b>${esc(s.code)}</b><small id="tb${i}">${tabLabel(s)}</small></button>`).join('');
 }
-$('c-tabs').addEventListener('click',e=>{
-  const b=e.target.closest('.tab'); if(!b)return;
-  active=+b.dataset.i; renderTabs(); refreshRows(); refreshSummary(); buzz(8);
+function goPage(i){
+  active=i; clearArm(); renderTabs(); refreshSummary();
+  const pg=$('c-list'); pg.scrollTo({left:i*pg.clientWidth,behavior:'smooth'});
+}
+$('c-tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;goPage(+b.dataset.i);buzz(8)});
+$('c-list').addEventListener('scroll',()=>{
+  clearTimeout(pageT);
+  pageT=setTimeout(()=>{
+    const pg=$('c-list'), i=Math.round(pg.scrollLeft/Math.max(1,pg.clientWidth));
+    if(state&&i!==active&&i>=0&&i<state.slots.length){active=i;clearArm();renderTabs();refreshSummary()}
+  },90);
 });
-function buildRows(){
-  const list=$('c-list');
-  list.innerHTML=CLASSES.map(([lo,hi,mid])=>`<div class="row" data-m="${mid}"><div class="d"><b>${mid}</b><small>${rng(lo,hi)}</small></div><button type="button" class="b minus" data-d="-1" aria-label="Odejmij drzewo, pierśnica ${mid}">−</button><output class="n"></output><button type="button" class="b plus" data-d="1" aria-label="Dodaj drzewo, pierśnica ${mid}">+</button><output class="m"></output></div>`).join('');
-  refs=[...list.children].map(r=>({row:r,n:r.querySelector('.n'),m:r.querySelector('.m')}));
+function clearArm(){armed=null;document.querySelectorAll('#c-list .row.arm').forEach(r=>r.classList.remove('arm'))}
+function buildPages(){
+  const pg=$('c-list');
+  pg.innerHTML=state.slots.map((s,si)=>`<div class="page" data-i="${si}" role="tabpanel" aria-label="${esc(s.code)}">`+CLASSES.map(([lo,hi,mid])=>`<div class="row" data-m="${mid}"><div class="d"><b>${mid}</b><small>${rng(lo,hi)}</small></div><button type="button" class="b minus" data-a="m" aria-label="Odejmij drzewo, pierśnica ${mid}">−</button><output class="n"></output><button type="button" class="b plus" data-a="p" aria-label="Dodaj drzewo, pierśnica ${mid}">+</button><button type="button" class="hb" data-a="h" aria-label="Dodaj drzewo z własną wysokością, pierśnica ${mid}">h</button><output class="m"></output></div>`).join('')+'</div>').join('');
+  refs=[...pg.children].map(page=>[...page.children].map(r=>({row:r,n:r.querySelector('.n'),m:r.querySelector('.m')})));
   refreshRows();
 }
-function setRow(i,s){
-  const mid=CLASSES[i][2], k=s.counts[mid]||0, r=refs[i];
-  r.n.textContent=k; r.m.textContent=k?fm2(classVol(state,s,mid)):'0'; r.row.classList.toggle('has',k>0);
+function setRow(si,i){
+  const s=state.slots[si], mid=CLASSES[i][2], k=s.counts[mid]||0, r=refs[si][i];
+  r.n.textContent=k;
+  r.m.textContent=k?fm2(classVol(state,s,mid))+(singlesIn(s,mid)?'*':''):'0';
+  r.row.classList.toggle('has',k>0);
 }
-function refreshRows(){const s=state.slots[active];CLASSES.forEach((c,i)=>setRow(i,s))}
+function refreshRows(){state.slots.forEach((s,si)=>CLASSES.forEach((c,i)=>setRow(si,i)))}
 function refreshSummary(){
-  const s=state.slots[active], t=slotTotals(state,s); let n=0,v=0;
+  const s=state.slots[active]; if(!s)return;
+  const t=slotTotals(state,s); let n=0,v=0;
   state.slots.forEach((x,i)=>{const tt2=slotTotals(state,x);n+=tt2.n;v+=tt2.v;const el=$('tb'+i);if(el)el.textContent=tabLabel(x)});
   $('c-slot').innerHTML=`${esc(s.code)} <b>${t.n}</b> szt. · <b>${fm(t.v)}</b> m³`;
   $('c-all').innerHTML=`Razem <b>${n}</b> szt. · <b>${fm(v)}</b> m³`;
@@ -456,16 +500,38 @@ function bump(si,mid,d,isUndo){
   if(nx)s.counts[mid]=nx; else delete s.counts[mid];
   trimSingles(s,mid);
   if(!isUndo){undo.push([si,mid,nx-cur]);if(undo.length>300)undo.shift()}
-  if(si===active)setRow(CLASSES.findIndex(c=>c[2]===mid),s);
+  setRow(si,CLASSES.findIndex(c=>c[2]===mid));
   refreshSummary(); persist(); buzz(10);
 }
+function askHeight(si,mid){
+  const s=state.slots[si], base=s.height>0?s.height:state.height;
+  sheetOpen(`<h2>Wysokość drzewa</h2><p class="hint">${esc(s.code)} · pierśnica ${mid} cm</p><label class="fld" style="margin-top:12px"><span>Wysokość [m]</span><input id="h-in" inputmode="decimal" placeholder="${base?hm(base):'np. 28'}"></label><p class="err" id="h-err" role="alert"></p><div class="actions"><button class="cta" id="h-ok" type="button">Dodaj drzewo</button><button class="btn" id="h-cancel" type="button">Anuluj</button></div>`);
+  const ok=()=>{
+    const h=parseFloat($('h-in').value.trim().replace(',','.'));
+    if(!(h>=3&&h<=60)){$('h-err').textContent='Wysokość podaj w metrach, od 3 do 60.';return}
+    (s.singles=s.singles||[]).push({mid,h});
+    sheetClose(); clearArm();
+    bump(si,mid,1);
+    toast('Dodano drzewo, H '+hm(h)+' m');
+  };
+  $('h-ok').addEventListener('click',ok);
+  $('h-in').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ok()}});
+  $('h-cancel').addEventListener('click',()=>{sheetClose();clearArm()});
+}
 $('c-list').addEventListener('click',e=>{
-  const b=e.target.closest('button.b'); if(!b)return;
-  bump(active,+b.closest('.row').dataset.m,+b.dataset.d);
+  const b=e.target.closest('button[data-a]'); if(!b)return;
+  const row=b.closest('.row'), si=+b.closest('.page').dataset.i, mid=+row.dataset.m, a=b.dataset.a;
+  if(a==='h'){
+    const was=row.classList.contains('arm'); clearArm();
+    if(!was){row.classList.add('arm');armed={si,mid};buzz(8);toast('Teraz + zapyta o wysokość drzewa')}
+    return;
+  }
+  if(a==='p'&&armed&&armed.si===si&&armed.mid===mid){askHeight(si,mid);return}
+  bump(si,mid,a==='p'?1:-1);
 });
 $('c-undo').addEventListener('click',()=>{
   const u=undo.pop(); if(!u){toast('Nie ma czego cofać');return}
-  if(u[0]!==active){active=u[0];renderTabs();refreshRows()}
+  if(u[0]!==active)goPage(u[0]);
   bump(u[0],u[1],-u[2],true); toast('Cofnięto');
 });
 function saveNow(){persist(true);toast('Zapisano w pamięci telefonu')}
@@ -477,15 +543,24 @@ $('t-back').addEventListener('click',()=>go('liczenie'));
 
 /* ustawienia */
 $('c-set').addEventListener('click',()=>{
-  sheetOpen(`<h2>Dane wydzielenia</h2>${fieldsHTML('s-',true)}<p class="hint">Masa 1 szt. = π/4 · d² · H · f, gdzie d to pierśnica środka klasy, a H to wysokość gatunku. Współczynnik f jest orientacyjny. Wartości z własnych tablic wpisz w tabeli.</p><div class="actions"><button class="cta" id="s-ok" type="button">Gotowe</button><button class="btn" id="s-cancel" type="button">Anuluj</button></div>`);
-  fillForm('s-',{address:state.address,height:state.height,codes:state.slots.map(s=>s.code),factors:state.slots.map(s=>s.factor),heights:state.slots.map(s=>s.height>0?s.height:state.height)});
+  sheetOpen(`<h2>Dane wydzielenia</h2>${fieldsHTML('s-',false)}<p class="hint">Masa 1 szt. jest na razie liczona wzorem przybliżonym z pierśnicy i wysokości gatunku. Dokładniejsze wartości możesz wpisać w tabeli.</p><div class="actions"><button class="cta" id="s-ok" type="button">Gotowe</button><button class="btn" id="s-cancel" type="button">Anuluj</button></div>`);
+  fillForm('s-',{address:state.address,height:state.height,codes:[0,1,2].map(i=>{const s=slotAtPos(state,i);return s?s.code:null}),factors:[0,1,2].map(i=>{const s=slotAtPos(state,i);return s?s.factor:0.45}),heights:[0,1,2].map(i=>{const s=slotAtPos(state,i);return s?(s.height>0?s.height:state.height):null})});
   bindForm('s-');
   $('s-cancel').addEventListener('click',sheetClose);
   $('s-ok').addEventListener('click',()=>{
     const r=readForm('s-',false);
     if(r.err){$('s-err').textContent=r.err;return}
+    for(let i=0;i<3;i++){const s=slotAtPos(state,i);if(s&&!r.codes[i]&&slotTotals(state,s).n>0){$('s-err').textContent='Gatunek '+s.code+' ma policzone drzewa, więc nie można ustawić go na „Brak”. Zmień go na inny gatunek.';return}}
     state.address=r.address; state.height=null;
-    state.slots.forEach((s,i)=>{s.code=r.codes[i];s.factor=r.factors[i];s.height=r.heights[i]});
+    const ns=[];
+    for(let i=0;i<3;i++){
+      if(!r.codes[i])continue;
+      let s=slotAtPos(state,i);
+      if(s){s.code=r.codes[i];s.factor=r.factors[i];s.height=r.heights[i];s.pos=i}
+      else s={code:r.codes[i],pos:i,factor:r.factors[i],height:r.heights[i],counts:{},mass:{}};
+      ns.push(s);
+    }
+    state.slots=ns; if(active>=ns.length)active=0; undo=[];
     persist(); sheetClose(); renderCount(); toast('Zapisano dane');
   });
 });
@@ -547,42 +622,6 @@ $('t-wrap').addEventListener('change',e=>{
   calcTable(); persist(true);
 });
 
-/* drzewa z własną wysokością */
-function openSingles(){
-  const S=state.slots;
-  const optSp=S.map((s,i)=>`<option value="${i}">${esc(s.code)}</option>`).join('');
-  const optM=CLASSES.map(([lo,hi,mid])=>`<option value="${mid}"${mid===37?' selected':''}>${mid} cm (${rng(lo,hi)})</option>`).join('');
-  sheetOpen(`<h2>Drzewo z własną wysokością</h2><p class="hint">Drzewo zostanie dodane do liczby sztuk w wybranej klasie i policzone z podaną wysokością. Pozostałe drzewa tej klasy liczą się z wysokością gatunku.</p>
-  <label class="fld" style="margin-top:12px"><span>Gatunek</span><select id="g-sp">${optSp}</select></label>
-  <label class="fld"><span>Pierśnica [cm]</span><select id="g-m">${optM}</select></label>
-  <label class="fld"><span>Wysokość drzewa [m]</span><input id="g-h" inputmode="decimal" placeholder="np. 31"></label>
-  <p class="err" id="g-err" role="alert"></p>
-  <div class="actions"><button class="cta" id="g-add" type="button">Dodaj drzewo</button><button class="btn" id="g-close" type="button">Gotowe</button></div>
-  <h2 style="font-size:20px;margin-top:8px">Dodane drzewa</h2><ul class="jobs" id="g-list"></ul>`);
-  const list=()=>{
-    const items=[];
-    S.forEach((s,si)=>(s.singles||[]).forEach((x,i)=>{if((s.counts[x.mid]||0)>0)items.push({s,si,i,x})}));
-    $('g-list').innerHTML=items.length?items.map(o=>`<li class="job"><div class="open" style="cursor:default"><b>${esc(o.s.code)} · ${o.x.mid} cm · H ${hm(o.x.h)} m</b><small>${fm(treeVol(o.s,o.x.mid,o.x.h))} m³</small></div><button type="button" class="del" data-si="${o.si}" data-i="${o.i}">Usuń</button></li>`).join(''):'<li class="note">Jeszcze nie dodano żadnego drzewa.</li>';
-  };
-  $('g-add').addEventListener('click',()=>{
-    const si=+$('g-sp').value, mid=+$('g-m').value, h=parseFloat($('g-h').value.trim().replace(',','.'));
-    if(!(h>=3&&h<=60)){$('g-err').textContent='Wysokość podaj w metrach, od 3 do 60.';return}
-    $('g-err').textContent='';
-    const s=S[si]; (s.singles=s.singles||[]).push({mid,h}); s.counts[mid]=(s.counts[mid]||0)+1;
-    persist(true); renderTable(); list(); $('g-h').value=''; toast('Dodano drzewo');
-  });
-  $('g-list').addEventListener('click',e=>{
-    const d=e.target.closest('.del'); if(!d)return;
-    if(!d.classList.contains('arm')){d.classList.add('arm');d.textContent='Na pewno?';setTimeout(()=>{d.classList.remove('arm');d.textContent='Usuń'},3000);return}
-    const s=S[+d.dataset.si], x=s.singles.splice(+d.dataset.i,1)[0];
-    const k=(s.counts[x.mid]||0)-1; if(k>0)s.counts[x.mid]=k; else delete s.counts[x.mid];
-    persist(true); renderTable(); list(); toast('Usunięto drzewo');
-  });
-  $('g-close').addEventListener('click',sheetClose);
-  list();
-}
-$('t-single').addEventListener('click',openSingles);
-
 /* CSV */
 function q(v){v=String(v);return /[;"\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function buildCSV(st){
@@ -592,7 +631,7 @@ function buildCSV(st){
   row(['Adres wydzielenia',st.address]);
   st.slots.forEach(s=>row(['Wysokość gatunku '+s.code+' [m]',hm(s.height>0?s.height:(st.height||''))]));
   row(['Data zapisu',dateStr(st.updated)]);
-  row(['Masa 1 szt. = pi/4 * d^2 * H * f; wartości poprawione ręcznie nadpisują wzór']);
+  row(['Masa 1 szt. jest wartością przybliżoną (wzór tymczasowy); wartości poprawione ręcznie nadpisują wzór']);
   row([]);
   const head=['Pierśnica od [cm]','Pierśnica do [cm]','Pierśnica średnio [cm]'];
   st.slots.forEach(s=>head.push(s.code+' szt.',s.code+' m3/szt.',s.code+' suma m3'));
@@ -672,7 +711,7 @@ function xlsxRows(st){
   R.push(['Adres wydzielenia',st.address]);
   st.slots.forEach(s=>R.push(['Wysokość gatunku '+s.code+' [m]',s.height>0?s.height:(st.height||'')]));
   R.push(['Data zapisu',dateStr(st.updated)]);
-  R.push(['Masa 1 szt. = π/4 · d² · H · f; wartości poprawione ręcznie nadpisują wzór']);
+  R.push(['Masa 1 szt. jest wartością przybliżoną (wzór tymczasowy); wartości poprawione ręcznie nadpisują wzór']);
   R.push([]);
   const h1=['Pierśnica od [cm]','Pierśnica do [cm]','Pierśnica średnio [cm]'];
   st.slots.forEach(s=>h1.push(s.code+' szt.',s.code+' m³/szt.',s.code+' suma m³'));
@@ -700,16 +739,16 @@ const okMail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 $('t-export').addEventListener('click',()=>{
   persist(true);
   const csv=buildCSV(state);
-  sheetOpen(`<h2>Eksport</h2><p class="hint">Excel (.xlsx) ma liczby w komórkach, więc da się je od razu sumować. CSV ma średnik jako separator i przecinek dziesiętny.</p>
+  sheetOpen(`<h2>Eksport</h2><p class="hint">Excel (.xlsx) ma liczby w komórkach, więc da się je od razu sumować. CSV ma średnik jako separator i przecinek dziesiętny. „Udostępnij plik” otwiera menu udostępniania telefonu z dołączonym plikiem, a adres z pola kopiuje do schowka. Sama aplikacja nie wysyła poczty.</p>
   <label class="fld" style="margin-top:12px"><span>E-mail odbiorcy</span><input id="x-mail" type="email" inputmode="email" autocomplete="email" autocapitalize="off" placeholder="np. nazwa@adres.pl"></label>
-  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button><button class="btn" id="x-send" type="button">Wyślij e-mailem</button></div>
+  <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button><button class="btn" id="x-send" type="button">Udostępnij plik</button></div>
   <div class="actions"><button class="btn" id="x-dl" type="button">Pobierz CSV</button><button class="btn" id="x-cp" type="button">Kopiuj CSV</button></div>
   <details><summary>Tekst CSV</summary><textarea id="x-ta" readonly rows="8" aria-label="Zawartość CSV"></textarea></details>
   <button class="btn" id="x-close" type="button" style="width:100%">Zamknij</button>`);
   $('x-ta').value=csv; $('x-mail').value=lsGet(LS_MAIL)||'';
   $('x-close').addEventListener('click',sheetClose);
   $('x-xl').addEventListener('click',()=>{
-    try{saveBlob(xlsxBlob(xlsxRows(state),xlsxWidths()),fileName('xlsx')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Wyślij e-mailem”.')}
+    try{saveBlob(xlsxBlob(xlsxRows(state),xlsxWidths()),fileName('xlsx')); toast('Pobieranie uruchomione. Jeśli nic się nie stało, użyj „Udostępnij plik”.')}
     catch(err){toast('Nie udało się przygotować pliku Excel')}
   });
   $('x-dl').addEventListener('click',()=>{
@@ -727,17 +766,16 @@ $('t-export').addEventListener('click',()=>{
     if(to)lsSet(LS_MAIL,to);
     const t=jobTotals(state), subject='Brakarz+ '+(state.address||'szacunek');
     const text='Szacunek brakarski\nWydzielenie: '+(state.address||'-')+'\n'+state.slots.map(s=>{const x=slotTotals(state,s);return s.code+': '+x.n+' szt., '+fm(x.v)+' m³'}).join('\n')+'\nRazem: '+t.n+' szt., '+fm(t.v)+' m³\nAutor aplikacji: Radosław Tkaczyk';
-    try{
-      const file=new File([xlsxBlob(xlsxRows(state),xlsxWidths())],fileName('xlsx'),{type:XLSX_MIME});
-      if(navigator.canShare&&navigator.canShare({files:[file]})){
-        if(to&&navigator.clipboard)navigator.clipboard.writeText(to).catch(()=>{});
-        toast(to?'Adres skopiowany. W programie pocztowym wklej go w polu „Do”.':'Wybierz program pocztowy.');
-        await navigator.share({files:[file],title:subject,text});
-        return;
-      }
-    }catch(err){if(err&&err.name==='AbortError')return}
-    toast('Otwieram pocztę. Plik Excel pobierz osobno i dołącz ręcznie.');
-    location.href='mailto:'+to+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(text+'\n\n(Plik Excel dołącz ręcznie.)');
+    const files=[
+      new File([xlsxBlob(xlsxRows(state),xlsxWidths())],fileName('xlsx'),{type:XLSX_MIME}),
+      new File(['\ufeff'+csv],fileName('csv'),{type:'text/csv'})
+    ];
+    const ok=files.find(f=>{try{return !!(navigator.canShare&&navigator.canShare({files:[f]}))}catch(e){return false}});
+    if(!ok){toast('Ta przeglądarka nie obsługuje udostępniania plików. Pobierz plik i wyślij go ręcznie.');return}
+    if(to&&navigator.clipboard)navigator.clipboard.writeText(to).catch(()=>{});
+    toast(to?'Adres skopiowany. W programie pocztowym wklej go w polu „Do”.':'Wybierz program pocztowy.');
+    try{await navigator.share({files:[ok],title:subject,text})}
+    catch(err){if(!err||err.name!=='AbortError')toast('Nie udało się otworzyć udostępniania')}
   });
 });
 
