@@ -483,9 +483,21 @@ function renderTabs(){
   const el=tb.children[active];
   if(el){if(el.offsetLeft<tb.scrollLeft)tb.scrollLeft=el.offsetLeft-8;else if(el.offsetLeft+el.offsetWidth>tb.scrollLeft+tb.clientWidth)tb.scrollLeft=el.offsetLeft+el.offsetWidth-tb.clientWidth+8}
 }
+let slideId=0;
+function slideTo(pg,to){
+  const from=pg.scrollLeft, d=to-from, t0=performance.now(), T=Math.min(700,380+Math.abs(d)/pg.clientWidth*70), id=++slideId;
+  if(Math.abs(d)<2||matchMedia('(prefers-reduced-motion:reduce)').matches){pg.scrollLeft=to;return}
+  pg.style.scrollSnapType='none';
+  const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+  (function step(now){
+    if(id!==slideId)return;
+    const k=Math.min(1,(now-t0)/T); pg.scrollLeft=from+d*ease(k);
+    if(k<1)requestAnimationFrame(step); else {pg.scrollLeft=to;pg.style.scrollSnapType=''}
+  })(t0);
+}
 function goPage(i){
   active=i; clearArm(); renderTabs(); refreshSummary();
-  const pg=$('c-list'); pg.scrollTo({left:i*pg.clientWidth,behavior:'auto'});
+  const pg=$('c-list'); slideTo(pg,i*pg.clientWidth);
 }
 $('c-tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(!b)return;goPage(+b.dataset.i);buzz(8)});
 $('c-list').addEventListener('scroll',()=>{
@@ -682,7 +694,7 @@ function xmlEsc(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;'
 function sheetXML(rows,widths){
   const mg=rows.merges||[], hs=rows.heights||{}, fr=rows.freeze;
   let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0">'
-   +(fr?`<pane xSplit="${fr[0]}" ySplit="${fr[1]}" topLeftCell="${colName(fr[0])}${fr[1]+1}" activePane="bottomRight" state="frozen"/>`:'')
+   +(fr?`<pane ySplit="${fr[1]}" topLeftCell="A${fr[1]+1}" activePane="bottomLeft" state="frozen"/>`:'')
    +'</sheetView></sheetViews><cols>'+widths.map((w,i)=>`<col min="${i+1}" max="${i+1}" width="${w}" customWidth="1"/>`).join('')+'</cols><sheetData>';
   rows.forEach((r,ri)=>{
     x+=`<row r="${ri+1}"${hs[ri]?` ht="${hs[ri]}" customHeight="1"`:''}>`;
@@ -788,10 +800,10 @@ function xlsxRows(st){
   const nt=R.length+1; M.push(`A${nt}:C${nt}`); H[R.length]=22; R.push(t);
   R.push(blank());
   const nn=blank(); nn[0]=S('Masa 1 szt. jest wartością przybliżoną (wzór tymczasowy). Wartości poprawione ręcznie nadpisują wzór. Drzewa z własną wysokością są wliczone w sumy.',12); R.push(nn);
-  const cuts=st.slots.map((s,i)=>3+i*3).concat([cr]);
+  const cuts=st.slots.map((s,i)=>3+i*3).slice(1).concat([cr]);
   for(let ri=n1-1;ri<R.length;ri++){const row=R[ri]; if(row.length<nc)continue;
     cuts.forEach(c=>{const x=row[c]; if(x&&typeof x==='object'&&x.s!==undefined&&x.s>1&&x.s!==12&&x.s<XV)row[c]={v:x.v,s:x.s+XV}})}
-  R.merges=M; R.heights=H; R.freeze=[3,hdrRows];
+  R.merges=M; R.heights=H; R.freeze=[0,hdrRows];
   return R;
 }
 function saveBlob(blob,name){
