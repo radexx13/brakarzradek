@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1f4a35"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="icon-192.png"><style>[hidden]{display:none!important}body{margin:0;font:14px system-ui}:root{color-scheme:light;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}img{max-width:100%}</style>
-<title>Brakarz+</title>
+<title>Brakarz Pro</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="claude:search" content="Aplikacja do szacunków brakarskich w lesie. Wpisuje się adres leśny, wybiera gatunki z listy i liczy drzewa w klasach pierśnic przyciskami plus i minus albo wpisuje ich liczbę ręcznie, a każdy gatunek ma własną stronę i kolor. Druga strona to tabela z masą w m³ oraz eksport do Excela i CSV. Wzorowana na Leśniku+ i papierowym druku brakarskim.">
 <meta name="author" content="Radosław Tkaczyk">
@@ -60,7 +60,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 #forest .far{fill:var(--tree-far)}
 #forest .mid{fill:var(--tree-mid)}
 #forest .near{fill:var(--tree-near)}
-.brand h1{font:700 60px/0.95 var(--font-display);letter-spacing:.01em;color:var(--primary)}
+.brand h1{font:700 clamp(40px,14vw,60px)/0.95 var(--font-display);white-space:nowrap;letter-spacing:.01em;color:var(--primary)}
 .brand h1 span{color:var(--blaze)}
 .brand p{margin-top:6px;color:var(--muted);font-weight:500}
 .foot{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:2;text-align:center;font-size:13px;color:#fff;opacity:.9;text-shadow:0 1px 3px rgba(0,0,0,.6)}
@@ -208,7 +208,7 @@ textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;background
     <svg id="forest" viewBox="0 0 1200 320" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
     <div class="wrap">
       <header class="brand">
-        <h1>Brakarz<span>+</span></h1>
+        <h1>Brakarz <span>Pro</span></h1>
         <div class="ruler" aria-hidden="true"></div>
       </header>
       <div id="resume"></div>
@@ -911,7 +911,7 @@ $('t-wrap').addEventListener('change',e=>{
 function q(v){v=String(v);return /[;"\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}
 function buildCSV(st){
   const L=[], row=a=>L.push(a.map(q).join(';'));
-  row(['Brakarz+ – szacunek brakarski']);
+  row(['Brakarz Pro – szacunek brakarski']);
   row(['Adres leśny',st.address]);if(lesTxt(st.address))row(['Leśnictwo',lesTxt(st.address)]);
   st.slots.forEach(s=>{if(anchorTxt(s))row(['Wysokości '+s.code+' (klasa→m)',anchorTxt(s)]);else{const h=s.height>0?s.height:st.height; if(h>0)row(['Wysokość gatunku '+s.code+' [m]',hm(h)])}});
   st.slots.forEach(s=>{if(ageTxt(s))row(['Klasa wieku '+s.code,ageTxt(s)])});
@@ -937,7 +937,7 @@ function fileName(ext){
   ext=ext||'csv';
   const d=new Date(), p=n=>String(n).padStart(2,'0');
   const slug=(state.address||'').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^_+|_+$/g,'')||'szacunek';
-  return `Brakarz_${slug}_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.${ext}`;
+  return `Brakarz_Pro_${slug}_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.${ext}`;
 }
 /* XLSX */
 const XLSX_MIME='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -1028,7 +1028,7 @@ function xlsxRows(st){
   const R=[], M=[], H={};
   const blank=()=>Array(nc).fill(null);
   const info=(label,val)=>{const r=blank(),n=R.length+1;r[0]=S(label,2);r[1]=S('',2);r[2]=S(val,3);for(let i=3;i<nc;i++)r[i]=S('',3);M.push(`A${n}:B${n}`,`C${n}:${last}${n}`);R.push(r)};
-  let r=blank(); r[0]=S('Brakarz+ – szacunek brakarski',1); for(let i=1;i<nc;i++)r[i]=S('',1);
+  let r=blank(); r[0]=S('Brakarz Pro – szacunek brakarski',1); for(let i=1;i<nc;i++)r[i]=S('',1);
   M.push(`A1:${last}1`); H[0]=30; R.push(r);
   info('Adres leśny',st.address||'');if(lesTxt(st.address))info('Leśnictwo',lesTxt(st.address));
   info('Data zapisu',dateStr(st.updated));
