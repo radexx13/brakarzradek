@@ -409,15 +409,43 @@ function slotTotals(st,slot){
   for(const c of CLASSES){const k=slot.counts[c[2]]||0; if(k){n+=k;v+=classVol(st,slot,c[2]);}}
   return {n,v};
 }
-const SPLIT_DEF={S:20,WB:0,WC:60,WD:40};
-function splitCfg(st){const c=Object.assign({},SPLIT_DEF,st.split||{});['S','WB','WC','WD'].forEach(k=>{c[k]=Math.max(0,Number(c[k])||0)});c.S=Math.min(100,c.S);return c}
+const SPLIT_DEF={WB:0,WC:60,WD:40};
+function splitCfg(st){const c=Object.assign({},SPLIT_DEF,st.split||{});['S','WB','WC','WD'].forEach(k=>{c[k]=Math.max(0,Number(c[k])||0)});const sm=st.split&&st.split.S;c.S=(sm===undefined||sm===null||sm==='')?null:Math.min(100,Math.max(0,Number(sm)||0));return c}
+/* udział S wyliczany z kształtu strzały: profil d(z)=D·((H−1,3)/(H−z))^… dopasowany do miąższości z tablicy (grubizna do 7 cm), S = część cieńsza niż 14 cm w cieńszym końcu */
+const S_TOP=7, S_THR=14, S_LEN=6.1, S_STUMP=0.2;
+function sFrac(D,H,V){
+  if(!(D>0)||!(H>1.3)||!(V>0))return 0;
+  if(D<=S_THR)return 1;
+  const A=Math.PI/4*(D/100)**2, hb=H-1.3;
+  const f=k=>{const u7=Math.pow(S_TOP/D,1/k);return A*(1.3+hb*(1-Math.pow(u7,2*k+1))/(2*k+1))};
+  let lo=0.2,hi=6; if(V>=f(lo))return 0;
+  if(V<=f(hi))return 1;
+  for(let i=0;i<50;i++){const m=(lo+hi)/2; if(f(m)>V)lo=m;else hi=m}
+  const k=(lo+hi)/2,u7=Math.pow(S_TOP/D,1/k),u14=Math.pow(S_THR/D,1/k);
+  /* dłużyca W wymaga co najmniej 6,1 m długości o średnicy ≥14 cm w cieńszym końcu; krótszy odcinek idzie w całości do S */
+  if(H-hb*u14-S_STUMP<S_LEN)return 1;
+  return Math.min(1,Math.max(0,A*hb*(Math.pow(u14,2*k+1)-Math.pow(u7,2*k+1))/(2*k+1)/V));
+}
+function soSmass(st){
+  let S=0;
+  st.slots.forEach(s=>{ if(s.code!=='So')return;
+    CLASSES.forEach(c=>{const mid=c[2],k=s.counts[mid]||0; if(!k)return;
+      const ex=(s.singles||[]).filter(x=>x.mid===mid).slice(0,k);
+      const one=(H,net)=>{ if(!(H>0))return 0; const g=vol(s,mid,H,{bark:false,slots:[]}); return net*sFrac(mid,H,g)};
+      const Hc=anchors(s).length?heightAt(s,mid):(s.height>0?s.height:st.height);
+      S+=(k-ex.length)*one(Hc,perTree(st,s,mid));
+      ex.forEach(x=>{S+=one(x.h,treeVol(st,s,mid,x.h))});
+    });
+  });
+  return S;
+}
 /* podział sosny: S = c.S% ogółu; reszta to W0 dzielone na WB, WC, WD wg proporcji; S4 ma udział WD w W0, S2 udział WB+WC */
 function splitSo(st){
   let M=0;st.slots.forEach(s=>{if(s.code==='So')M+=slotTotals(st,s).v});
   if(!(M>0))return null;
-  const c=splitCfg(st),sum=c.WB+c.WC+c.WD,S=M*c.S/100,W0=M-S;
+  const c=splitCfg(st),sum=c.WB+c.WC+c.WD,auto=c.S===null,Sa=Math.min(M,soSmass(st)); if(auto)c.S=Sa/M*100; const S=auto?Sa:M*c.S/100,W0=M-S;
   const pb=sum>0?c.WB/sum:0,pc=sum>0?c.WC/sum:0,pd=sum>0?c.WD/sum:0;
-  return {M,S,W0,WB:W0*pb,WC:W0*pc,WD:W0*pd,S2:S*(pb+pc),S4:S*pd,pb,pc,pd,sum,c};
+  return {auto,M,S,W0,WB:W0*pb,WC:W0*pc,WD:W0*pd,S2:S*(pb+pc),S4:S*pd,pb,pc,pd,sum,c};
 }
 function splitLines(st){
   const p=splitSo(st);if(!p)return null;
@@ -902,7 +930,7 @@ function buildCSV(st){
   });
   const r=['Razem','','']; st.slots.forEach((s,i)=>r.push(f[i].n,'',fm(f[i].v))); r.push(tn,fm(tv)); row(r);
   const sp=splitLines(st);
-  if(sp){row([]);row(['Podział sosny na sortymenty','m3','udział w sośnie']);sp.rows.forEach(r=>row([r[0],fm(r[1]),r[2]]))}
+  if(sp){row([]);row(['Podział sosny na sortymenty','m3','udział w sośnie']);sp.rows.forEach(r=>row([r[0],fm(r[1]),r[2]]));row([sp.p.auto?'S wyliczone z pierśnic i wysokości (drewno poza dłużycą W: min. 6,1 m długości i 14 cm w cieńszym końcu)':'S przyjęte ręcznie'])}
   return L.join('\r\n');
 }
 function fileName(ext){
@@ -1036,7 +1064,8 @@ function xlsxRows(st){
   const sp=splitLines(st);
   if(sp){R.push(blank());
     const h2=blank(),nh=R.length+1;h2[0]=S('Podział sosny na sortymenty',5);h2[1]=S('',5);h2[2]=S('m³',5);h2[3]=S('udział',5);M.push(`A${nh}:B${nh}`);R.push(h2);
-    sp.rows.forEach(x=>{const r2=blank(),n2=R.length+1;r2[0]=S(x[0],2);r2[1]=S('',2);r2[2]=S(rd(x[1]),3);r2[3]=S(x[2],3);M.push(`A${n2}:B${n2}`);R.push(r2)});}
+    sp.rows.forEach(x=>{const r2=blank(),n2=R.length+1;r2[0]=S(x[0],2);r2[1]=S('',2);r2[2]=S(rd(x[1]),3);r2[3]=S(x[2],3);M.push(`A${n2}:B${n2}`);R.push(r2)});
+    const nn2=blank();nn2[0]=S(sp.p.auto?'S wyliczone z pierśnic i wysokości (drewno poza dłużycą W: min. 6,1 m długości i 14 cm w cieńszym końcu).':'S przyjęte ręcznie.',12);R.push(nn2);}
   R.merges=M; R.heights=H; R.freeze=[0,hdrRows];
   return R;
 }
@@ -1051,15 +1080,15 @@ $('t-export').addEventListener('click',()=>{
   persist(true);
   const hasSo=!!splitSo(state),sc=splitCfg(state);
   const spHTML=hasSo?`<div id="sp-box" style="margin:12px 0;padding:12px;border:1px solid var(--line,#ccc);border-radius:12px"><b>Podział sosny na sortymenty</b>
-  <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">${[['S','S %'],['WB','WB'],['WC','WC'],['WD','WD']].map(([k,l])=>`<label style="font-size:13px">${l}<input id="sp-${k}" type="number" inputmode="decimal" min="0" step="1" value="${sc[k]}" style="width:100%;box-sizing:border-box"></label>`).join('')}</div>
+  <p class="hint" id="sp-note" style="margin:6px 0 10px"></p><div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">${[['S','S %'],['WB','WB'],['WC','WC'],['WD','WD']].map(([k,l])=>`<label style="font-size:13px">${l}<input id="sp-${k}" type="number" inputmode="decimal" min="0" step="1" value="${k==='S'?(Math.round(splitSo(state).c.S*10)/10):sc[k]}" style="width:100%;box-sizing:border-box"></label>`).join('')}</div>
   <div id="sp-out" style="margin-top:10px;font-size:14px"></div></div>`:'';
   sheetOpen(`<h2>Eksport</h2>${spHTML}<p class="hint">Excel (.xlsx) ma liczby w komórkach, a tabela jest gotowa do wydruku. CSV to prosty plik tekstowy do innych programów.</p>
   <div class="actions col"><button class="cta" id="x-xl" type="button">Pobierz Excel (.xlsx)</button><button class="btn" id="x-dl" type="button">Pobierz CSV</button></div>
   <button class="btn" id="x-close" type="button" style="width:100%">Zamknij</button>`);
   $('x-close').addEventListener('click',sheetClose);
   if(hasSo){
-    const upd=()=>{const l=splitLines(state);$('sp-out').innerHTML=l?l.rows.map(r=>`<div style="display:flex;justify-content:space-between;gap:8px"><span>${r[0]}</span><span>${fm(r[1])} m³ · ${r[2]}</span></div>`).join('')+(l.p.sum>0?'':'<div style="color:#c0392b">Podaj proporcje WB, WC, WD.</div>'):''};
-    ['S','WB','WC','WD'].forEach(k=>$('sp-'+k).addEventListener('input',()=>{state.split=state.split||{};state.split[k]=parseFloat(String($('sp-'+k).value).replace(',','.'))||0;persist(true);upd()}));
+    const upd=()=>{const l=splitLines(state);$('sp-note').textContent=l.p.auto?'S wyliczone z pierśnic i wysokości (kształt strzały): drewno poza dłużycą W (co najmniej 6,1 m długości i 14 cm w cieńszym końcu). Wpisz własną wartość, aby ją zmienić; puste pole przywraca wyliczenie.':'S wpisane ręcznie. Wyczyść pole, aby wrócić do wyliczenia z pierśnic i wysokości.';$('sp-out').innerHTML=l?l.rows.map(r=>`<div style="display:flex;justify-content:space-between;gap:8px"><span>${r[0]}</span><span>${fm(r[1])} m³ · ${r[2]}</span></div>`).join('')+(l.p.sum>0?'':'<div style="color:#c0392b">Podaj proporcje WB, WC, WD.</div>'):''};
+    ['S','WB','WC','WD'].forEach(k=>$('sp-'+k).addEventListener('input',()=>{state.split=state.split||{};const raw=String($('sp-'+k).value).trim();if(k==='S'&&raw==='')delete state.split.S;else state.split[k]=parseFloat(raw.replace(',','.'))||0;persist(true);upd()}));
     upd();
   }
   $('x-dl').addEventListener('click',()=>{
